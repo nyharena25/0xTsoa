@@ -29,7 +29,7 @@
   ],
   "source": {
     "repo": "https://github.com/ErikReider/SwayNotificationCenter",
-    "ref": "1043ef98ec97a27e24192a726576fce807d2ee49",
+    "ref": "25044b7ba9880df4e443385516a7aabe8868e953",
     "readme": "README.md"
   },
   "install": {
@@ -44,5 +44,5 @@
       }
     ]
   },
-  "version": "v0.12.6"
+  "version": "v0.12.7"
 }
