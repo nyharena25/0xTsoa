@@ -6,6 +6,7 @@ import {
   extractSitemapLines,
   foreignUrls,
   redirectProblem,
+  robotsSitemapProblem,
 } from '../scripts/check-live';
 
 const SITE = 'https://0xtsoa.dev';
@@ -35,6 +36,15 @@ describe('extractLocs / extractSitemapLines', () => {
   it('reads Sitemap: lines case-insensitively and skips the rest of robots.txt', () => {
     const robots = `# comment\nUser-agent: *\nAllow: /\nsitemap: ${SITE}/sitemap-index.xml\n`;
     expect(extractSitemapLines(robots)).toEqual([`${SITE}/sitemap-index.xml`]);
+  });
+
+  it('accepts sitemap-index.xml alone or alongside same-origin sitemaps, and rejects foreign hosts', () => {
+    const index = `${SITE}/sitemap-index.xml`;
+    expect(robotsSitemapProblem([index], SITE, index)).toBeNull();
+    expect(robotsSitemapProblem([index, `${SITE}/sitemap-0.xml`], SITE, index)).toBeNull();
+    expect(robotsSitemapProblem([], SITE, index)).toMatch(/no Sitemap/);
+    expect(robotsSitemapProblem([`${SITE}/sitemap-0.xml`], SITE, index)).toMatch(/missing/);
+    expect(robotsSitemapProblem([index, 'https://www.0xtsoa.dev/sitemap-0.xml'], SITE, index)).toMatch(/other hosts/);
   });
 });
 
