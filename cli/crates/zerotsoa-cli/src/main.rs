@@ -1,5 +1,6 @@
 mod banner;
 mod search_ui;
+mod tui;
 
 use std::collections::HashMap;
 use std::fs;
@@ -2001,6 +2002,39 @@ fn run_compat(
     Ok(ExitCode::SUCCESS)
 }
 
+fn run_ui(registry_url: &str, show_all: bool, offline: bool) -> Result<ExitCode> {
+    if !io::stdout().is_terminal() {
+        eprintln!("`zerotsoa ui` requires an interactive terminal (use `zerotsoa search --plain` or `zerotsoa filter` in scripts).");
+        return Ok(ExitCode::from(2));
+    }
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let host = detect_host_profile();
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(offline)?;
+    let lock = Lockfile::load(&paths)?;
+
+    match tui::run_guided_tui(index, host, paths, lock, !show_all)? {
+        tui::TuiAction::Quit => Ok(ExitCode::SUCCESS),
+        tui::TuiAction::Install { id, dry_run, link } => run_install(
+            registry_url,
+            &id,
+            dry_run,
+            false,
+            false,
+            link,
+            false,
+            None,
+            offline,
+            false,
+        ),
+        tui::TuiAction::UninstallOne(id) => run_uninstall(Some(&id), false, false, false),
+        tui::TuiAction::UninstallAll => run_uninstall(None, true, false, false),
+    }
+}
+
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     let effective_no_color = cli.no_color || std::env::var_os("NO_COLOR").is_some();
@@ -2022,15 +2056,15 @@ fn main() -> Result<ExitCode> {
     }
 
     let Some(command) = cli.command else {
-        println!("Launch `zerotsoa ui` for the full terminal interface (Phase D), or `zerotsoa --help` for all commands.");
+        if io::stdout().is_terminal() {
+            return run_ui(&cli.registry, false, false);
+        }
+        println!("Run `zerotsoa --help` for commands, or launch `zerotsoa` in an interactive terminal.");
         return Ok(ExitCode::SUCCESS);
     };
 
     match command {
-        Commands::Ui { .. } => {
-            println!("Interactive guided terminal UI (`zerotsoa ui`) lands in Phase D (see Phase plan).");
-            Ok(ExitCode::SUCCESS)
-        }
+        Commands::Ui { all, offline } => run_ui(&cli.registry, all, offline),
 
         Commands::Search {
             query,
