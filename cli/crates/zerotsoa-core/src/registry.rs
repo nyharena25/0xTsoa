@@ -12,6 +12,7 @@ use crate::deploy::atomic_write_bytes;
 use crate::packages::PackageMap;
 use crate::paths::ZeroTsoaPaths;
 use crate::schema::{ConfigData, id_from_path, validate_config};
+use crate::taps::TapRegistry;
 
 const MAX_API_BYTES: u64 = 16 * 1024 * 1024;
 const USER_AGENT: &str = concat!("zerotsoa/", env!("CARGO_PKG_VERSION"));
@@ -38,11 +39,30 @@ pub enum RegistryError {
     Json(#[from] serde_json::Error),
 }
 
-/// Index paired with an optional offline/fallback notice when the live registry was unreachable.
+/// Index paired with an optional offline/fallback notice when the live registry was unreachable,
+/// plus per-entry origin URLs for entries merged from custom taps.
 #[derive(Debug, Clone)]
 pub struct LoadedIndex {
     pub index: ApiV1Index,
     pub offline_notice: Option<String>,
+    pub entry_origins: BTreeMap<String, String>,
+    pub tap_warnings: Vec<String>,
+}
+
+impl LoadedIndex {
+    /// Return a `RegistryClient` pointing to the exact registry or custom tap that supplied `id`.
+    pub fn client_for(&self, id: &str, primary_url: &str, paths: &ZeroTsoaPaths) -> RegistryClient {
+        let key = id.to_ascii_lowercase();
+        if let Some(tap_url) = self.entry_origins.get(&key) {
+            let slug: String = tap_url
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect();
+            RegistryClient::new_with_cache(tap_url.clone(), paths.cache_dir.join("taps").join(slug))
+        } else {
+            RegistryClient::new(primary_url, paths)
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -222,6 +242,10 @@ pub struct RegistryClient {
 
 impl RegistryClient {
     pub fn new(base_url: impl Into<String>, paths: &ZeroTsoaPaths) -> Self {
+        Self::new_with_cache(base_url, paths.cache_dir.clone())
+    }
+
+    pub fn new_with_cache(base_url: impl Into<String>, cache_dir: PathBuf) -> Self {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(10))
             .timeout_read(Duration::from_secs(30))
@@ -229,7 +253,7 @@ impl RegistryClient {
             .build();
         Self {
             base_url: base_url.into().trim_end_matches('/').to_string(),
-            cache_dir: paths.cache_dir.clone(),
+            cache_dir,
             agent,
         }
     }
@@ -334,6 +358,8 @@ impl RegistryClient {
                 Ok(LoadedIndex {
                     index,
                     offline_notice: notice,
+                    entry_origins: BTreeMap::new(),
+                    tap_warnings: Vec::new(),
                 })
             }
             Err(primary_err) => {
@@ -348,6 +374,8 @@ impl RegistryClient {
                                     "Offline / connection lost ({}) — using local cache. Local browsing & uninstall still work.",
                                     short_err(&primary_err)
                                 )),
+                                entry_origins: BTreeMap::new(),
+                                tap_warnings: Vec::new(),
                             });
                         }
                     }
@@ -363,6 +391,8 @@ impl RegistryClient {
                                     "Offline / remote registry unreachable ({}) — using local ./dist registry.",
                                     short_err(&primary_err)
                                 )),
+                                entry_origins: BTreeMap::new(),
+                                tap_warnings: Vec::new(),
                             });
                         }
                     }
@@ -379,6 +409,8 @@ impl RegistryClient {
                                     "Offline / remote registry unreachable ({}) — loaded {count} local configs from ./configs/.",
                                     short_err(&primary_err),
                                 )),
+                                entry_origins: BTreeMap::new(),
+                                tap_warnings: Vec::new(),
                             });
                         }
                     }
@@ -386,6 +418,61 @@ impl RegistryClient {
                 Err(primary_err)
             }
         }
+    }
+
+    /// Fetch the primary registry index (with offline fallback) and merge any entries
+    /// from custom taps registered in `taps.toml`. Primary entries win on ID collisions.
+    pub fn fetch_index_with_taps(
+        &self,
+        paths: &ZeroTsoaPaths,
+        offline: bool,
+    ) -> Result<LoadedIndex, RegistryError> {
+        let mut loaded = self.fetch_index_resilient(offline)?;
+        let taps = TapRegistry::load(paths).unwrap_or_default();
+        if taps.taps.is_empty() {
+            return Ok(loaded);
+        }
+
+        let mut seen: std::collections::HashSet<String> = loaded
+            .index
+            .entries
+            .iter()
+            .map(|e| e.id.to_ascii_lowercase())
+            .collect();
+
+        for tap in &taps.taps {
+            let slug: String = tap
+                .url
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect();
+            let tap_client = RegistryClient::new_with_cache(
+                tap.url.clone(),
+                paths.cache_dir.join("taps").join(slug),
+            );
+            match tap_client.fetch_index(offline) {
+                Ok(tap_index) => {
+                    for entry in tap_index.entries {
+                        let key = entry.id.to_ascii_lowercase();
+                        if seen.insert(key.clone()) {
+                            loaded.entry_origins.insert(key, tap.url.clone());
+                            loaded.index.entries.push(entry);
+                        }
+                    }
+                }
+                Err(e) => {
+                    loaded.tap_warnings.push(format!(
+                        "Tap '{}' ({}) unreachable: {}",
+                        tap.name,
+                        tap.url,
+                        short_err(&e)
+                    ));
+                }
+            }
+        }
+
+        loaded.index.count = loaded.index.entries.len();
+        Ok(loaded)
     }
 
     pub fn fetch_manifest(&self, offline: bool) -> Result<ManifestMap, RegistryError> {
@@ -635,5 +722,74 @@ mod tests {
 
         let bad = client.fetch_config_verified("alice/hypr-dots", Some(&"0".repeat(64)), false);
         assert!(matches!(bad, Err(RegistryError::ChecksumMismatch { .. })));
+
+        // Custom tap merge test: add a second local file:// registry tap with a unique entry
+        let tap_dist = tmp.path().join("tap-dist");
+        fs::create_dir_all(tap_dist.join("api/v1")).unwrap();
+        fs::create_dir_all(tap_dist.join("configs/bob/sway-tap")).unwrap();
+        let tap_cfg_json = serde_json::json!({
+            "name": "Bob Tap Sway",
+            "author": { "name": "bob", "github": "bob" },
+            "summary": "Custom tap Sway configuration.",
+            "license": "MIT",
+            "category": "dotfiles",
+            "wm": "sway",
+            "distros": ["any"],
+            "themeStyle": "minimalist",
+            "displayServer": "wayland",
+            "tags": ["tap"],
+            "source": { "repo": "https://github.com/bob/sway-tap", "ref": "b".repeat(40), "readme": "README.md" },
+            "updatedAt": "2026-12-08",
+            "screenshots": [{ "url": "https://raw.githubusercontent.com/bob/sway-tap/main/preview.png", "alt": "Preview" }],
+            "deploy": { "strategy": "copy", "mappings": [{ "from": "sway", "to": "~/.config/sway" }] }
+        });
+        let tap_cfg_bytes = serde_json::to_vec_pretty(&tap_cfg_json).unwrap();
+        let tap_cfg_sha = sha256_hex(&tap_cfg_bytes);
+        fs::write(tap_dist.join("configs/bob/sway-tap/config.json"), &tap_cfg_bytes).unwrap();
+        let tap_index_json = serde_json::json!({
+            "apiVersion": 1,
+            "registry": file_registry_url(&tap_dist),
+            "count": 1,
+            "entries": [{
+                "id": "bob/sway-tap",
+                "name": "Bob Tap Sway",
+                "author": { "name": "bob", "github": "bob", "verified": false },
+                "summary": "Custom tap Sway configuration.",
+                "license": "MIT",
+                "category": "dotfiles",
+                "wm": "sway",
+                "distros": ["any"],
+                "themeStyle": "minimalist",
+                "displayServer": "wayland",
+                "tags": ["tap"],
+                "source": { "repo": "https://github.com/bob/sway-tap", "ref": "b".repeat(40) },
+                "version": null,
+                "updatedAt": "2026-12-08",
+                "tier": 1,
+                "difficulty": "easy",
+                "installReviewed": false,
+                "votes": 5,
+                "stars": 10,
+                "configPath": "/configs/bob/sway-tap/config.json",
+                "configSha256": tap_cfg_sha
+            }]
+        });
+        fs::write(
+            tap_dist.join("api/v1/index.json"),
+            serde_json::to_vec_pretty(&tap_index_json).unwrap(),
+        )
+        .unwrap();
+
+        let mut taps = TapRegistry::default();
+        taps.add(&file_registry_url(&tap_dist)).unwrap();
+        taps.save(&paths).unwrap();
+
+        let merged = client.fetch_index_with_taps(&paths, false).unwrap();
+        assert_eq!(merged.index.count, 2);
+        let tap_client = merged.client_for("bob/sway-tap", &file_registry_url(&dist), &paths);
+        let fetched_tap_cfg = tap_client
+            .fetch_config_verified("bob/sway-tap", Some(&tap_cfg_sha), false)
+            .unwrap();
+        assert_eq!(fetched_tap_cfg.name, "Bob Tap Sway");
     }
 }

@@ -680,7 +680,7 @@ fn run_search(
         return Ok(ExitCode::FAILURE);
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(offline) {
+    let loaded = match client.fetch_index_with_taps(&paths, offline) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
@@ -763,7 +763,7 @@ fn run_info(
         return Ok(ExitCode::FAILURE);
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(offline) {
+    let loaded = match client.fetch_index_with_taps(&paths, offline) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
@@ -775,12 +775,23 @@ fn run_info(
             eprintln!("! {notice}");
         }
     }
-    let index = loaded.index;
-    let Some(meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(id)) else {
+    if !json_out {
+        for w in &loaded.tap_warnings {
+            eprintln!("! {w}");
+        }
+    }
+    let Some(meta) = loaded
+        .index
+        .entries
+        .iter()
+        .find(|e| e.id.eq_ignore_ascii_case(id))
+        .cloned()
+    else {
         eprintln!("Configuration '{id}' not found in registry.");
         return Ok(ExitCode::FAILURE);
     };
-    let cfg = match client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline) {
+    let origin_client = loaded.client_for(&meta.id, registry_url, &paths);
+    let cfg = match origin_client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline) {
         Ok(c) => c,
         Err(RegistryError::ChecksumMismatch { .. }) => {
             eprintln!("Integrity check failed for '{}'.", meta.id);
@@ -880,7 +891,7 @@ fn run_install(registry_url: &str, id: &str, flags: InstallFlags) -> Result<Exit
     };
 
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(offline) {
+    let loaded = match client.fetch_index_with_taps(&paths, offline) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
@@ -892,13 +903,24 @@ fn run_install(registry_url: &str, id: &str, flags: InstallFlags) -> Result<Exit
             eprintln!("! {notice}");
         }
     }
-    let index = loaded.index;
-    let Some(meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(id)) else {
+    if !json_out {
+        for w in &loaded.tap_warnings {
+            eprintln!("! {w}");
+        }
+    }
+    let Some(meta) = loaded
+        .index
+        .entries
+        .iter()
+        .find(|e| e.id.eq_ignore_ascii_case(id))
+        .cloned()
+    else {
         eprintln!("Configuration '{id}' not found in registry.");
         return Ok(ExitCode::FAILURE);
     };
 
-    let mut cfg = match client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline) {
+    let origin_client = loaded.client_for(&meta.id, registry_url, &paths);
+    let mut cfg = match origin_client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline) {
         Ok(c) => c,
         Err(RegistryError::ChecksumMismatch { path, expected, actual }) => {
             eprintln!("Integrity check failed for {path}: expected {expected}, got {actual}");
@@ -1536,7 +1558,7 @@ fn run_update(
     };
 
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(false) {
+    let loaded = match client.fetch_index_with_taps(&paths, false) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
@@ -1605,7 +1627,7 @@ fn run_switch(
         return Ok(ExitCode::FAILURE);
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(false) {
+    let loaded = match client.fetch_index_with_taps(&paths, false) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
@@ -1992,7 +2014,7 @@ fn run_filter(
     };
     let host = detect_host_profile();
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(offline) {
+    let loaded = match client.fetch_index_with_taps(&paths, offline) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
@@ -2145,7 +2167,7 @@ fn run_compat(
         None => detect_host_profile(),
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(offline) {
+    let loaded = match client.fetch_index_with_taps(&paths, offline) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
@@ -2157,19 +2179,26 @@ fn run_compat(
             eprintln!("! {notice}");
         }
     }
-    let index = loaded.index;
+    if !json_out {
+        for w in &loaded.tap_warnings {
+            eprintln!("! {w}");
+        }
+    }
     let pkg_map = client.fetch_packages(offline).ok();
 
     if let Some(target) = id {
-        let Some(meta) = index
+        let Some(meta) = loaded
+            .index
             .entries
             .iter()
             .find(|e| e.id.eq_ignore_ascii_case(target))
+            .cloned()
         else {
             eprintln!("Configuration '{target}' not found in registry.");
             return Ok(ExitCode::FAILURE);
         };
-        let cfg = client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline)?;
+        let origin_client = loaded.client_for(&meta.id, registry_url, &paths);
+        let cfg = origin_client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline)?;
         let report = evaluate_full_config(&host, &meta.id, &cfg, pkg_map.as_ref());
 
         if json_out {
@@ -2200,7 +2229,7 @@ fn run_compat(
     }
 
     let mut reports = Vec::new();
-    for entry in &index.entries {
+    for entry in &loaded.index.entries {
         let r = evaluate_index_entry(&host, entry);
         if !only_compatible || r.level.is_usable() {
             reports.push((entry, r));
@@ -2334,7 +2363,7 @@ fn run_ui(registry_url: &str, show_all: bool, offline: bool) -> Result<ExitCode>
     };
     let host = detect_host_profile();
     let client = RegistryClient::new(registry_url, &paths);
-    let loaded = match client.fetch_index_resilient(offline) {
+    let loaded = match client.fetch_index_with_taps(&paths, offline) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("Error: {e}");
