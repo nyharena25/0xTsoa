@@ -4,7 +4,7 @@ import Base from '../../layouts/Base.astro';
 import { getCollection } from 'astro:content';
 import { liveTopics, topicPath, topicText, TOPIC_GROUPS } from '../../lib/topics';
 import { START_HERE_GUIDE } from '../../lib/guides';
-import { withBase } from '../../../site.config';
+import { withBase, REPO_URL } from '../../../site.config';
 
 const live = liveTopics(await getCollection('configs'));
 const guides = (await getCollection('guides', ({ data }) => import.meta.env.DEV || !data.draft)).sort((a, b) => Number(b.id === START_HERE_GUIDE) - Number(a.id === START_HERE_GUIDE) || a.data.published.localeCompare(b.data.published));
@@ -15,20 +15,89 @@ const groups = TOPIC_GROUPS.map((g) => ({ title: g.title, guides: g.slugs.map((s
 // The first sentence of a guide's introduction is its teaser.
 const teaser = (text: string) => text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 
-const title = 'Linux Desktop Customization Guides';
-const description = `${live.length + guides.length} guides to customizing a Linux desktop: Hyprland, GNOME, KDE, bars, launchers, GTK and icon themes, each comparing what an install changes and how to undo it.`;
+const title = 'Linux Desktop Customization Guides & ZeroTsoa CLI';
+const description = `${live.length + guides.length} Linux desktop customization guides and the pure-Rust zerotsoa CLI: safe dotfile installs, OS compatibility detection, and instant rollback.`;
 const pageUrl = new URL(withBase('/docs/'), Astro.site).href;
+const wikiCliUrl = `${REPO_URL}/wiki/ZeroTsoa-CLI-and-TUI`;
+
+const platformPillars = [
+  {
+    code: '01',
+    title: 'Pure-Rust CLI & Transactional Deployment',
+    body: 'Compiled as a single static Linux binary (x86_64 and aarch64) with zero C or OpenSSL runtime dependencies. Supports declarative Tier 1 and classified shell installs, copy-by-default or opt-in symlink mode (--link), unified conflict diffs, BLAKE3-verified backups, write-ahead transaction logs, one-command rollback, and reproducible Zerotsoafile.toml bundles.',
+  },
+  {
+    code: '02',
+    title: 'Guided Terminal Interface & Compact Search',
+    body: 'Run zerotsoa for a guided three-step TUI (Discover, Inspect, Safe Install) engineered with universal light and dark terminal contrast, or run zerotsoa search for a compact inline search, filter, type, and sort bar without leaving your shell context.',
+  },
+  {
+    code: '03',
+    title: 'OS Compatibility Detector Bot (Local & CI)',
+    body: 'Detects your host distribution (/etc/os-release), Wayland or X11 display server, desktop environment, and package managers to surface compatible setups locally, paired with an automated GitHub PR Compatibility Bot auditing configurations across Arch, Fedora, Ubuntu, Debian, NixOS, and Void.',
+  },
+  {
+    code: '04',
+    title: 'Static Registry API v1 & SHA-256 Integrity',
+    body: 'Delivers a zero-database build-time API (/api/v1/index.json, /api/v1/packages.json, /api/v1/manifest.sha256, and per-setup config.json endpoints) backed by Schema v1.1 declarative mappings, curated cross-distro package translation, and strict SHA-256 verification.',
+  },
+  {
+    code: '05',
+    title: 'Creator Publishing & Ownership Verification',
+    body: 'Auto-discovers local Git repositories, validates manifests locally with full CI parity (zerotsoa validate), authenticates via GitHub OAuth Device Flow with 0600 credential permissions, and opens registry pull requests directly against dev with automated ownership checks.',
+  },
+  {
+    code: '06',
+    title: 'Offline Resilience & Custom Registry Taps',
+    body: 'Local inspection, drift checks, rollback, uninstall, and validation operate fully offline. Discovery commands gracefully fall back to cached or local registry indexes with clear status notices when disconnected, and custom registries merge cleanly via zerotsoa tap.',
+  },
+];
+
+const cliQuickCommands = [
+  { cmd: 'zerotsoa', summary: 'Launch the beginner-friendly guided TUI with automatic OS detection' },
+  { cmd: 'zerotsoa search [query]', summary: 'Open the compact inline search bar [search | filter | type | sort]' },
+  { cmd: 'zerotsoa add <author>/<slug> -y', summary: 'Install a configuration directly with automatic backups (add -n to dry-run)' },
+  { cmd: 'zerotsoa compat [author/slug]', summary: 'Detect your Linux environment and verify setup compatibility' },
+  { cmd: 'zerotsoa installed', summary: 'Inspect installed setups, pinned commit SHAs, and local file drift' },
+  { cmd: 'zerotsoa uninstall [--all]', summary: 'Uninstall setups one by one interactively or remove all managed configs' },
+  { cmd: 'zerotsoa rollback', summary: 'Restore backed-up dotfiles atomically from the latest transaction' },
+  { cmd: 'zerotsoa --help', summary: 'Display all commands, global flags, keyboard shortcuts, and offline options' },
+];
 
 const jsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
+    '@id': `${pageUrl}#collection`,
     name: title,
     description,
+    inLanguage: 'en',
     url: pageUrl,
     hasPart: [
       ...guides.map((g) => ({ '@type': 'TechArticle', name: g.data.h1, url: new URL(withBase(topicPath(g.id)), Astro.site).href })),
       ...live.map(({ topic }) => ({ '@type': 'WebPage', name: topicText(topic.h1), url: new URL(withBase(topicPath(topic.slug)), Astro.site).href })),
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    '@id': `${new URL(withBase('/'), Astro.site).href}#zerotsoa-cli`,
+    name: 'zerotsoa (0xTsoa CLI)',
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Linux',
+    description:
+      'Pure-Rust Linux desktop configuration manager for 0xTsoa featuring transactional dotfile deployment, BLAKE3 backups, one-command rollback, OS compatibility detection, compact inline search, and a guided terminal interface.',
+    url: pageUrl,
+    softwareHelp: wikiCliUrl,
+    codeRepository: REPO_URL,
+    license: 'https://opensource.org/license/mit',
+    featureList: [
+      'Transactional Linux dotfile deployment with BLAKE3-verified backups and rollback',
+      'Automatic Linux distro, Wayland/X11 display server, and package manager compatibility detection',
+      'Beginner-friendly guided terminal interface (TUI) and compact inline search bar',
+      'Static zero-database Registry API v1 with SHA-256 manifest verification',
+      'Offline-capable state management, diffing, uninstall, and cached discovery fallback',
+      'GitHub OAuth Device Flow publishing and automated multi-distro PR Compatibility Bot',
     ],
   },
   {
@@ -53,11 +122,97 @@ const jsonLd = [
     </nav>
 
     <header class="flex flex-col gap-3 max-w-3xl">
-      <h1 class="font-display text-3xl sm:text-4xl font-bold text-zinc-900 tracking-tight m-0" data-page-title="true">Docs</h1>
+      <h1 class="font-display text-3xl sm:text-4xl font-bold text-zinc-900 tracking-tight m-0" data-page-title="true">Linux Desktop Customization Docs</h1>
       <p class="font-sans text-base sm:text-lg text-zinc-700 leading-relaxed m-0">
-        Guides to customizing a Linux desktop. Each one explains a window manager, desktop part or palette, then compares every setup in the registry for it: how hard it is to install, what it changes on your system, how to undo it, and whether it is still maintained.
+        Technical documentation for the <strong>0xTsoa</strong> platform, the pure-Rust <code class="font-mono text-zinc-900">zerotsoa</code> CLI, and every window manager, desktop component, and theme guide in the registry — comparing installation impact, compatibility, maintenance status, and safe rollback.
       </p>
     </header>
+
+    <!-- Platform Architecture & ZeroTsoa CLI Overview -->
+    <section
+      aria-labelledby="docs-zerotsoa-platform"
+      class="bg-white border border-zinc-200 rounded-xl p-5 sm:p-7 shadow-xs flex flex-col gap-6"
+    >
+      <div class="flex flex-col gap-2.5 border-b border-zinc-100 pb-5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 rounded-md font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-800">
+            <span class="w-1.5 h-1.5 rounded-full bg-zinc-900 inline-block"></span>
+            Platform Architecture
+          </span>
+          <span class="font-mono text-[11px] text-zinc-500 uppercase tracking-wide">
+            Pure Rust · Zero Database · Verifiable &amp; Reversible
+          </span>
+        </div>
+        <h2 id="docs-zerotsoa-platform" class="font-display text-2xl sm:text-3xl font-bold text-zinc-900 tracking-tight m-0">
+          ZeroTsoa CLI, Guided Terminal Interface &amp; Compatibility Architecture
+        </h2>
+        <p class="font-sans text-sm sm:text-base text-zinc-700 leading-relaxed max-w-4xl m-0">
+          <strong>0xTsoa</strong> has evolved beyond a static catalogue into a reproducible Linux desktop configuration manager. Through the <code class="font-mono text-zinc-900">zerotsoa</code> Rust CLI, static SHA-256 attested Registry API v1, and automated multi-distribution compatibility auditing, users can discover, verify, install, inspect drift, and safely roll back Hyprland, Sway, Niri, KDE, GNOME, and modular ricing setups from one auditable workflow.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {platformPillars.map((item) => (
+          <article class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[11px] font-bold text-zinc-500">{item.code} //</span>
+              <h3 class="font-display text-base font-bold text-zinc-900 m-0 leading-snug">{item.title}</h3>
+            </div>
+            <p class="font-sans text-xs sm:text-sm text-zinc-600 leading-relaxed m-0">{item.body}</p>
+          </article>
+        ))}
+      </div>
+
+      <div class="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-zinc-50/40 p-4 sm:p-5">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 class="font-mono text-xs uppercase font-bold text-zinc-700 tracking-wider m-0">
+            Essential zerotsoa CLI Commands
+          </h3>
+          <span class="font-mono text-[11px] text-zinc-500">
+            Instant installs, guided TUI, compatibility checks, and one-command undo
+          </span>
+        </div>
+        <dl class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 m-0">
+          {cliQuickCommands.map((entry) => (
+            <div class="flex flex-col gap-0.5 border-b border-zinc-200/70 pb-2 last:border-b-0">
+              <dt class="font-mono text-xs font-bold text-zinc-900">
+                <code>{entry.cmd}</code>
+              </dt>
+              <dd class="font-sans text-xs text-zinc-600 leading-relaxed m-0">{entry.summary}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 font-mono text-xs">
+        <a
+          href={wikiCliUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 font-semibold text-zinc-900 underline hover:text-black"
+        >
+          Read full ZeroTsoa CLI &amp; Command Reference (Wiki) &rarr;
+        </a>
+        <a
+          href={withBase('/docs/install-dotfiles-safely/')}
+          class="font-semibold text-zinc-700 underline hover:text-zinc-900"
+        >
+          Safe Dotfile Installation Guide
+        </a>
+        <a
+          href={withBase('/catalogue/')}
+          class="font-semibold text-zinc-700 underline hover:text-zinc-900"
+        >
+          Explore the Catalogue
+        </a>
+        <a
+          href={withBase('/contribute/')}
+          class="font-semibold text-zinc-700 underline hover:text-zinc-900"
+        >
+          Publish a Configuration
+        </a>
+      </div>
+    </section>
 
     {guides.length > 0 && (
       <section class="flex flex-col gap-3" aria-labelledby="docs-start-here">
