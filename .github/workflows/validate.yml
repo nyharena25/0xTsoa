@@ -52,13 +52,13 @@ jobs:
             echo "No changed config files to network-validate."
           fi
 
-      - name: Run Automated Tests
-        run: npm run test
-
       - name: Dry Run Build
         run: npm run build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Automated Tests
+        run: npm run test
 
       # The runtime shared by every installer must stay clean at ShellCheck's strictest level.
       # Generated scripts embed reviewed upstream commands, so they are checked at warning level;
