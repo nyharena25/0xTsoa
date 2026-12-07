@@ -278,7 +278,7 @@ pub fn hash_file_blake3(path: &Path) -> Result<String, DeployError> {
     Ok(blake3::hash(&bytes).to_hex().to_string())
 }
 
-fn store_blob_verified(store_dir: &Path, src: &Path) -> Result<(String, u32), DeployError> {
+pub(crate) fn store_blob_verified(store_dir: &Path, src: &Path) -> Result<(String, u32), DeployError> {
     fs::create_dir_all(store_dir)?;
     let bytes = fs::read(src)?;
     let expected = blake3::hash(&bytes).to_hex().to_string();
@@ -333,13 +333,13 @@ pub fn atomic_symlink(link_target: &Path, dest: &Path) -> Result<(), DeployError
     Ok(())
 }
 
-fn save_tx(paths: &ZeroTsoaPaths, tx: &TransactionLog) -> Result<(), DeployError> {
+pub(crate) fn save_tx(paths: &ZeroTsoaPaths, tx: &TransactionLog) -> Result<(), DeployError> {
     let tx_file = paths.tx_dir().join(format!("{}.json", tx.id));
     let body = serde_json::to_vec_pretty(tx)?;
     atomic_write_bytes(&tx_file, &body, 0o600)
 }
 
-fn new_tx_id() -> String {
+pub(crate) fn new_tx_id() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());

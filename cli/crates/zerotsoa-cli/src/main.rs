@@ -24,6 +24,7 @@ use zerotsoa_core::deploy::{
     deploy_mappings, expand_deploy_mappings, find_incomplete_transactions, plan_mappings,
     rollback_transaction,
 };
+use zerotsoa_core::executor::{ExecOptions, execute_install_steps};
 use zerotsoa_core::github::{
     DEFAULT_UPSTREAM_OWNER, DEFAULT_UPSTREAM_REPO, GithubClient, GithubError, clear_token,
     poll_device_token, request_device_code, resolve_token, save_token,
@@ -704,14 +705,10 @@ fn run_search(
             search_ui::SearchOutcome::Install(id) => run_install(
                 registry_url,
                 &id,
-                false,
-                false,
-                false,
-                false,
-                false,
-                None,
-                offline,
-                false,
+                InstallFlags {
+                    offline,
+                    ..Default::default()
+                },
             ),
         };
     }
@@ -848,19 +845,31 @@ fn run_info(
     Ok(ExitCode::SUCCESS)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn run_install(
-    registry_url: &str,
-    id: &str,
+#[derive(Debug, Default)]
+struct InstallFlags {
     dry_run: bool,
     force: bool,
     yes: bool,
     link: bool,
     skip_packages: bool,
     ref_override: Option<String>,
+    sandbox_preview: bool,
     offline: bool,
     json_out: bool,
-) -> Result<ExitCode> {
+}
+
+fn run_install(registry_url: &str, id: &str, flags: InstallFlags) -> Result<ExitCode> {
+    let InstallFlags {
+        dry_run,
+        force,
+        yes,
+        link,
+        skip_packages,
+        ref_override,
+        sandbox_preview,
+        offline,
+        json_out,
+    } = flags;
     if is_running_as_root() {
         eprintln!("Refusing to run as root (EUID=0). Run as your normal user.");
         return Ok(ExitCode::FAILURE);
@@ -1164,10 +1173,106 @@ fn run_install(
         return Ok(ExitCode::SUCCESS);
     }
 
-    eprintln!(
-        "\nThis entry uses legacy shell install.steps ({tier_label}). Full Tier 2/3 subprocess execution lands in Phase 2b; use `--dry-run` or the attested install.sh fallback in the meantime."
+    let host = detect_host_profile();
+
+    if sandbox_preview {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let sb_dir = std::env::temp_dir().join(format!("zerotsoa-sandbox-{nanos}"));
+        println!(
+            "\n[sandbox-preview] Running file actions inside isolated directory {} (real $HOME and OS untouched)...",
+            sb_dir.display()
+        );
+        let res = execute_install_steps(
+            &paths,
+            &meta.id,
+            &cfg,
+            &host,
+            pkg_map.as_ref(),
+            &actions_out,
+            &ExecOptions {
+                skip_packages: true,
+                force: true,
+                quiet: false,
+                sandbox_home: Some(sb_dir.clone()),
+            },
+        );
+        let _ = fs::remove_dir_all(&sb_dir);
+        return match res {
+            Ok(report) => {
+                println!(
+                    "\nSandbox preview complete ({} step(s) simulated, {} file(s) would be created):",
+                    report.steps_run,
+                    report.sandbox_files.len()
+                );
+                for f in &report.sandbox_files {
+                    println!("  + {f}");
+                }
+                Ok(ExitCode::SUCCESS)
+            }
+            Err(e) => {
+                eprintln!("Sandbox preview failed: {e}");
+                Ok(ExitCode::FAILURE)
+            }
+        };
+    }
+
+    if !confirm_prompt(
+        &format!("Execute {} ({tier_label}) installation plan now?", meta.id),
+        yes,
+    ) {
+        println!("Cancelled. Nothing was changed.");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let report = match execute_install_steps(
+        &paths,
+        &meta.id,
+        &cfg,
+        &host,
+        pkg_map.as_ref(),
+        &actions_out,
+        &ExecOptions {
+            skip_packages,
+            force,
+            quiet: json_out,
+            sandbox_home: None,
+        },
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+
+    let mut lock = Lockfile::load(&paths)?;
+    lock.entries.insert(
+        meta.id.clone(),
+        LockedEntry {
+            repo: cfg.source.repo.clone(),
+            git_ref: cfg.source.git_ref.clone(),
+            version: cfg.version.clone(),
+            tier: meta.tier.unwrap_or(2),
+            strategy: DeployStrategy::Copy,
+            last_tx: report.tx_id.clone(),
+            packages_added: report.packages_added.clone(),
+            files: report.deployed_files.clone(),
+        },
     );
-    Ok(ExitCode::from(2))
+    lock.save(&paths)?;
+
+    println!(
+        "\nInstalled {} (tx: {}, {} step(s) executed, {} tracked file(s), {} package(s)).",
+        meta.id,
+        report.tx_id,
+        report.steps_run,
+        report.deployed_files.len(),
+        report.packages_added.len()
+    );
+    println!("Undo tracked file changes with: zerotsoa rollback {}", report.tx_id);
+    Ok(ExitCode::SUCCESS)
 }
 
 fn run_status(json_out: bool) -> Result<ExitCode> {
@@ -1324,7 +1429,12 @@ fn run_history(filter_id: Option<&str>, json_out: bool) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_rollback(tx_id: Option<String>, recover: bool, dry_run: bool) -> Result<ExitCode> {
+fn run_rollback(
+    tx_id: Option<String>,
+    recover: bool,
+    dry_run: bool,
+    yes: bool,
+) -> Result<ExitCode> {
     let Some(paths) = ZeroTsoaPaths::from_env() else {
         eprintln!("HOME is not set.");
         return Ok(ExitCode::FAILURE);
@@ -1382,6 +1492,11 @@ fn run_rollback(tx_id: Option<String>, recover: bool, dry_run: bool) -> Result<E
 
     if dry_run {
         println!("[dry-run] Would roll back transaction {resolved_id}");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    if !confirm_prompt(&format!("Roll back transaction {resolved_id} and restore backed-up files?"), yes) {
+        println!("Cancelled. Nothing was changed.");
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -1461,14 +1576,15 @@ fn run_update(
         let code = run_install(
             registry_url,
             &id,
-            dry_run,
-            force,
-            yes,
-            use_link,
-            true,
-            None,
-            false,
-            json_out,
+            InstallFlags {
+                dry_run,
+                force,
+                yes,
+                link: use_link,
+                skip_packages: true,
+                json_out,
+                ..Default::default()
+            },
         )?;
         if code != ExitCode::SUCCESS {
             return Ok(code);
@@ -1541,14 +1657,15 @@ fn run_switch(
     run_install(
         registry_url,
         &target_meta.id,
-        dry_run,
-        true,
-        yes,
-        true,
-        true,
-        None,
-        false,
-        json_out,
+        InstallFlags {
+            dry_run,
+            force: true,
+            yes,
+            link: true,
+            skip_packages: true,
+            json_out,
+            ..Default::default()
+        },
     )
 }
 
@@ -1617,14 +1734,15 @@ fn run_bundle(registry_url: &str, action: BundleAction, json_out: bool) -> Resul
                 let code = run_install(
                     registry_url,
                     &item.id,
-                    dry_run,
-                    force,
-                    yes,
-                    use_link,
-                    false,
-                    Some(item.git_ref),
-                    false,
-                    json_out,
+                    InstallFlags {
+                        dry_run,
+                        force,
+                        yes,
+                        link: use_link,
+                        ref_override: Some(item.git_ref),
+                        json_out,
+                        ..Default::default()
+                    },
                 )?;
                 if code != ExitCode::SUCCESS {
                     return Ok(code);
@@ -2237,14 +2355,12 @@ fn run_ui(registry_url: &str, show_all: bool, offline: bool) -> Result<ExitCode>
         tui::TuiAction::Install { id, dry_run, link } => run_install(
             registry_url,
             &id,
-            dry_run,
-            false,
-            false,
-            link,
-            false,
-            None,
-            offline,
-            false,
+            InstallFlags {
+                dry_run,
+                link,
+                offline,
+                ..Default::default()
+            },
         ),
         tui::TuiAction::UninstallOne(id) => run_uninstall(Some(&id), false, false, false),
         tui::TuiAction::UninstallAll => run_uninstall(None, true, false, false),
@@ -2353,8 +2469,23 @@ fn main() -> Result<ExitCode> {
             skip_packages,
             git_ref,
             offline,
-        }
-        | Commands::Install {
+        } => run_install(
+            &cli.registry,
+            &id,
+            InstallFlags {
+                dry_run,
+                force,
+                yes,
+                link,
+                skip_packages,
+                ref_override: git_ref,
+                offline,
+                json_out: cli.json,
+                ..Default::default()
+            },
+        ),
+
+        Commands::Install {
             id,
             dry_run,
             force,
@@ -2362,19 +2493,22 @@ fn main() -> Result<ExitCode> {
             link,
             skip_packages,
             git_ref,
+            sandbox_preview,
             offline,
-            ..
         } => run_install(
             &cli.registry,
             &id,
-            dry_run,
-            force,
-            yes,
-            link,
-            skip_packages,
-            git_ref,
-            offline,
-            cli.json,
+            InstallFlags {
+                dry_run,
+                force,
+                yes,
+                link,
+                skip_packages,
+                ref_override: git_ref,
+                sandbox_preview,
+                offline,
+                json_out: cli.json,
+            },
         ),
 
         Commands::Update {
@@ -2424,8 +2558,8 @@ fn main() -> Result<ExitCode> {
             tx_id,
             recover,
             dry_run,
-            ..
-        } => run_rollback(tx_id, recover, dry_run),
+            yes,
+        } => run_rollback(tx_id, recover, dry_run, yes),
 
         Commands::Bundle { action } => run_bundle(&cli.registry, action, cli.json),
 
