@@ -36,7 +36,7 @@
   ],
   "source": {
     "repo": "https://github.com/folke/tokyonight.nvim",
-    "ref": "cdc07ac78467a233fd62c493de29a17e0cf2b2b6",
+    "ref": "d8e9ca64c0b8e574051f14bf1486ecd12b81de89",
     "readme": "README.md"
   },
   "install": {
