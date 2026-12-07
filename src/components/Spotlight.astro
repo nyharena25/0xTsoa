@@ -268,7 +268,7 @@ const defaultSetup = serializedSetups[0];
             <CopyButton text={defaultSetup?.cmd || ''} id="spotlight-copy-btn" tone="dark" />
           </div>
           <span id="spotlight-cmd-hint" class:list={['font-mono text-[11px] text-zinc-500', defaultSetup?.readOnly && 'hidden']}>
-            Then verify it, preview with <code class="text-zinc-800">bash install.sh --dry-run</code> (changes nothing), and install. Existing files are kept and backed up; see Full Spec for every step.
+            Then verify it, preview with <code class="text-zinc-800">bash install.sh --dry-run</code> (or use <a href={withBase('/docs/zerotsoa-cli/')} class="underline text-zinc-800 font-semibold">zerotsoa CLI</a>), and install. Existing files are kept and backed up.
           </span>
         </div>
 

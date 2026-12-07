@@ -7,7 +7,7 @@
 - [ ] Update to an existing project (new `source.ref`, screenshots, fixes)
 - [ ] Site, scripts or CI
 
-> Easiest way to add a project: open a **Submit a Linux Desktop Project** issue and let the bot write this PR. Writing the JSON yourself? Start from `schema/minimal.config.json`; your editor shows help for every field.
+> Easiest ways to add a project: run `zerotsoa publish` (CLI Beta) inside your dotfiles repo, or open a **Submit a Linux Desktop Project** issue and let the bot write this PR. Writing the JSON yourself? Start from `schema/minimal.config.json` and target **`dev`**.
 
 ---
 
@@ -33,14 +33,18 @@
 **Checked locally** (optional but faster review)
 ```bash
 npm run validate
+# Or with the zerotsoa CLI (Beta):
+zerotsoa validate --only configs/<github-user>/<slug>.json
+zerotsoa registry compat-bot --only configs/<github-user>/<slug>.json
 npm run build:site && bash dist/configs/<github-user>/<slug>/install.sh --dry-run
 ```
 <!-- Paste the dry-run plan below if the project changes files or runs an upstream installer. -->
 
 ---
 
-### For site, scripts or CI
+### For site, CLI, scripts or CI
 - [ ] `npm run typecheck`, `npm test` and `npm run validate` pass.
+- [ ] If `cli/` changed: `cargo test --manifest-path cli/Cargo.toml` and `cargo clippy --manifest-path cli/Cargo.toml --all-targets -- -D warnings` pass.
 - [ ] If `src/lib/schema.ts` changed: `npm run schema` was run and existing configs still validate.
 - [ ] If the installer changed (`src/lib/install.ts`, `src/lib/installer-runtime.sh`): tests in `tests/installer-runtime.test.ts` cover the new behaviour.
 - [ ] Pull requests into `main` come from `dev`.

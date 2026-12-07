@@ -4,7 +4,7 @@ h1: What is ricing? A beginner's guide to customizing Linux
 label: Start here
 description: What ricing and dotfiles mean, the words you will meet (window manager, compositor, bar, Wayland), and a four-step path to your first customized Linux desktop.
 published: 2026-10-25
-updated: 2026-10-25
+updated: 2026-12-08
 topics: [hyprland, dotfiles, bars, gtk-themes]
 faq:
   - q: What does ricing mean on Linux?
@@ -56,7 +56,7 @@ On each entry's page, "At a glance" tells you how hard it is to install, what it
 
 ### 3. Install it without losing your own setup
 
-A complete setup often replaces folders in `~/.config`, installs packages and sometimes runs its own installer. Before you run anything, read [how to install dotfiles safely and roll back](/docs/install-dotfiles-safely/): it shows how to preview the plan with `--dry-run`, what gets backed up, and what a rollback cannot undo.
+A complete setup often replaces folders in `~/.config`, installs packages and sometimes runs its own installer. Before you run anything, read [how to install dotfiles safely and roll back](/docs/install-dotfiles-safely/): it shows how to preview the plan with `--dry-run`, what gets backed up, and what a rollback cannot undo. You can also use the [ZeroTsoa CLI](/docs/zerotsoa-cli/) (`zerotsoa` guided TUI or `zerotsoa add <author>/<slug> --dry-run`) to filter OS-compatible setups, preview changes, and undo cleanly with `zerotsoa rollback`.
 
 ### 4. Make it yours
 
@@ -72,4 +72,4 @@ Keep your changed files in a git repository from the start. When something break
 
 The best-known place to share a rice is the r/unixporn subreddit. Screenshot posts need your window manager or desktop in square brackets in the title, such as `[Hyprland] my first rice`, and posters usually link their dotfiles in a comment. Read the subreddit's rules before posting; they are enforced.
 
-You can also add your setup to 0xTsoa. One [form](/contribute/) is enough, no JSON or Git needed: a bot opens the pull request for you, and your page gets the same preview, backups and rollback as every other entry.
+You can also add your setup to 0xTsoa. Run `zerotsoa publish` from your dotfiles repository (see the [ZeroTsoa CLI guide](/docs/zerotsoa-cli/)) or fill in one [form](/contribute/) — no JSON needed: a bot opens the pull request for you, and your page gets the same preview, backups and rollback as every other entry.

@@ -16,9 +16,9 @@ body:
         1. **A public repository** on GitHub, GitLab or Codeberg.
         2. **A pinned version:** a tag (`v1.0.0`) or a full commit SHA. Get the SHA with `git rev-parse HEAD`.
         3. **One screenshot link.** Easiest: drag an image into any GitHub comment box, wait for the upload, and copy the `https://github.com/user-attachments/...` link (no need to post the comment).
-        4. **The commands you would type to install it.** They become the manual steps on your page *and* a guided installer that previews, backs up and can undo its changes.
+        4. **The commands you would type to install it.** They become the manual steps on your page, a guided `.sh` installer, *and* the execution plan for the `zerotsoa` CLI (`zerotsoa add <author>/<slug>`).
 
-        Prefer writing the JSON yourself? See [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md) and `schema/minimal.config.json`.
+        **Using the `zerotsoa` CLI (Beta)?** Run `zerotsoa login && zerotsoa publish` inside your dotfiles repo to auto-discover, validate, and open the PR automatically. Prefer writing JSON yourself? See [CONTRIBUTING.md](../blob/dev/CONTRIBUTING.md) and `schema/minimal.config.json`.
 
   - type: markdown
     attributes:

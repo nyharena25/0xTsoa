@@ -217,9 +217,37 @@ Each configuration page brings together everything needed to inspect and reprodu
   <img src=".github/assets/quickstart-terminal.svg" alt="Animated terminal demonstrating 0xTsoa clone, install, validate, and dev server commands" width="100%" />
 </p>
 
-### Prerequisites
-- Node.js `>= 20`
-- `npm`
+### Install & Use `zerotsoa` CLI (Beta)
+
+Install the pure-Rust `zerotsoa` binary (static Linux musl for `x86_64` & `aarch64`, SHA-256 verified against `SHA256SUMS`, no `sudo` required):
+
+```bash
+# Install zerotsoa to ~/.local/bin
+curl -fsSL https://0xtsoa.dev/install.sh | sh
+
+# Launch the beginner-friendly guided terminal interface (auto-detects your OS)
+zerotsoa
+
+# Compact inline search without opening the full interface
+zerotsoa search hypr waybar
+
+# Instant install directly with preview and automatic backups
+zerotsoa add alexays/waybar --dry-run
+zerotsoa add alexays/waybar -y
+
+# Check OS compatibility, inspect installed setups, or undo cleanly
+zerotsoa compat
+zerotsoa installed
+zerotsoa uninstall        # interactive one-by-one (or --all)
+zerotsoa rollback
+zerotsoa --help
+```
+
+> **Beta note:** You can also build `zerotsoa` directly from source (`cargo build --manifest-path cli/Cargo.toml --release`). See the [ZeroTsoa CLI Guide](https://0xtsoa.dev/docs/zerotsoa-cli/) and [CLI Wiki Reference](https://github.com/nyharena25/0xTsoa/wiki/ZeroTsoa-CLI-and-TUI).
+
+### Prerequisites (Local Development)
+- Node.js `>= 20` & `npm`
+- Rust (`cargo`, `rustc`, `clippy`) *(optional — required when developing `cli/`)*
 
 ### Local Development
 

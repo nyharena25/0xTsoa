@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import CopyButton from '../components/CopyButton.astro';
+import CommandLine from '../components/CommandLine.astro';
 import BdBrickLogo from '../components/BdBrickLogo.astro';
 import { useTranslations } from '../lib/i18n';
 import { NEW_CONFIG_ISSUE_URL, REPO_URL, ALLOWED_IMAGE_HOSTS, withBase } from '../../site.config';
@@ -23,15 +24,15 @@ const contributeJsonLd = {
     {
       '@type': 'HowToStep',
       position: 1,
-      name: 'Fork repository and create config JSON',
-      text: 'Fork https://github.com/nyharena25/0xTsoa and create a JSON file under configs/<author>/<slug>.json conforming to the schema.',
-      url: REPO_URL,
+      name: 'Publish directly with zerotsoa CLI (Beta)',
+      text: 'Install zerotsoa, authenticate via GitHub OAuth Device Flow (zerotsoa login), and run zerotsoa publish inside your dotfiles repository to auto-discover, validate, and open a pull request against dev.',
+      url: new URL(withBase('/docs/zerotsoa-cli/'), Astro.site).href,
     },
     {
       '@type': 'HowToStep',
       position: 2,
-      name: 'Submit via GitHub Pull Request or Issue Form',
-      text: 'Submit your configuration via pull request or the new-config issue form for automated validation.',
+      name: 'Or submit via GitHub Issue Form or Direct PR',
+      text: 'Fill in the new-config issue form or fork https://github.com/nyharena25/0xTsoa, add configs/<author>/<slug>.json, run npm run validate (or zerotsoa validate), and open a pull request targeting dev.',
       url: NEW_CONFIG_ISSUE_URL,
     },
   ],
@@ -65,6 +66,28 @@ const contributeJsonLd = {
       </p>
     </div>
 
+    <!-- Method 0: zerotsoa CLI (Beta) Instant Publish -->
+    <section class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3">
+        <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">
+          Method 0 // Instant Publish via zerotsoa CLI
+        </h2>
+        <span class="bg-zinc-900 text-white font-mono text-[10px] px-2 py-0.5 rounded font-medium">CLI_BETA · FASTEST</span>
+      </div>
+      <p class="font-sans text-sm text-zinc-600 leading-relaxed m-0">
+        Already keep your dotfiles in Git? The pure-Rust <code class="font-mono text-xs bg-zinc-100 px-1 py-0.5 rounded text-zinc-900">zerotsoa</code> CLI auto-discovers your repo, validates locally with full CI parity, and opens a pull request directly against <code class="font-mono text-xs bg-zinc-100 px-1 py-0.5 rounded text-zinc-900">dev</code> (where PR ownership and 6-distro compatibility checks run automatically).
+      </p>
+      <div class="flex flex-col gap-2">
+        <CommandLine cmd="curl -fsSL https://0xtsoa.dev/install.sh | sh" comment="# 1. install zerotsoa CLI (Beta)" />
+        <CommandLine cmd="zerotsoa login" comment="# 2. GitHub OAuth Device Flow (saved 0600)" />
+        <CommandLine cmd="zerotsoa publish --dry-run" comment="# 3. preview & validate generated manifest" />
+        <CommandLine cmd="zerotsoa publish --save-manifest" comment="# 4. open PR against dev" />
+      </div>
+      <div class="font-mono text-xs text-zinc-600">
+        <a href={withBase('/docs/zerotsoa-cli/')} class="underline font-semibold text-zinc-900">Read the ZeroTsoa CLI guide &rarr;</a>
+      </div>
+    </section>
+
     <!-- 2 Methods grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       <!-- Method 1: Pull Request -->
@@ -84,7 +107,7 @@ const contributeJsonLd = {
           <ol class="list-decimal list-inside font-mono text-xs space-y-2 text-zinc-700 bg-zinc-50 p-3.5 rounded-lg border border-zinc-200/60">
             <li>Fork the <span class="inline-flex items-center align-middle bg-zinc-100 border border-zinc-200 px-1.5 py-0.5 rounded mx-1"><BdBrickLogo size="xs" class="inline-block text-zinc-900" alt="0xTsoa" /></span> repository on GitHub.</li>
             <li>Create the file <code>configs/&lt;your-handle&gt;/&lt;slug&gt;.json</code>.</li>
-            <li>Validate locally with <code>npm run validate</code>.</li>
+            <li>Validate locally with <code>npm run validate</code> or <code>zerotsoa validate</code>.</li>
             <li>Open your Pull Request towards <code>dev</code>.</li>
           </ol>
         </div>
