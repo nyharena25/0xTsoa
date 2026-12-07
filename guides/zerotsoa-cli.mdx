@@ -1,0 +1,109 @@
+---
+title: "ZeroTsoa CLI: Safe Linux Dotfiles & Guided TUI"
+h1: "ZeroTsoa CLI: reproducible Linux ricing, guided TUI and safe rollback"
+label: ZeroTsoa CLI
+description: How the pure-Rust zerotsoa CLI, guided TUI, compact search, and OS compatibility bot let you discover, install, and roll back Linux dotfiles safely.
+published: 2026-12-08
+updated: 2026-12-08
+topics: [dotfiles, hyprland, bars, launchers]
+faq:
+  - q: What is the zerotsoa CLI and why is it written in Rust?
+    a: zerotsoa is the official pure-Rust command-line manager and guided terminal interface for 0xTsoa. Compiling to a single static Linux binary with zero C or OpenSSL dependencies means you can discover, verify, install, inspect drift, and roll back dotfiles without installing a runtime stack first.
+  - q: Can zerotsoa install a Linux setup safely without breaking my existing dotfiles?
+    a: Yes. Before modifying files in your home folder, zerotsoa previews conflicts with unified diffs (--dry-run), stores BLAKE3-verified backups, writes an atomic transaction log (WAL), and lets you undo changes with a single zerotsoa rollback or zerotsoa remove command.
+  - q: How does OS compatibility detection work?
+    a: zerotsoa inspects /etc/os-release, your active display server (Wayland or X11), desktop environment, and available package managers to filter compatible setups locally. The same compatibility engine also runs as a GitHub pull request bot auditing configurations across Arch, Fedora, Ubuntu, Debian, NixOS, and Void.
+  - q: Can I search configurations without opening the full terminal interface?
+    a: Yes. Running zerotsoa search opens a compact inline search, filter, type, and sort bar right inside your terminal, while zerotsoa add <author>/<slug> installs a setup directly without opening any interactive interface.
+  - q: What still works if my internet connection drops?
+    a: Local commands such as installed, status, diff, history, rollback, remove, uninstall, validate, and bundle export work 100% offline. Discovery commands (ui, search, filter, compat) display a clear offline notice and fall back automatically to your local cache or repository checkout.
+draft: false
+---
+
+**0xTsoa** started as a curated directory of Linux desktop setups. With the **`zerotsoa`** pure-Rust CLI, static SHA-256 Registry API v1, and automated compatibility auditing, it now operates as a complete, zero-database configuration manager for all <RegistryStat kind="entries" /> entries in the registry.
+
+Every setup remains pinned to an immutable Git commit, every file change is backed up and verifiable before it touches `$HOME`, and every install can be audited or rolled back cleanly. If you are new to Linux customization, start with [what is ricing](/docs/ricing/) or [how to install dotfiles safely](/docs/install-dotfiles-safely/) alongside this reference.
+
+## What we built
+
+The platform upgrade introduces six tightly integrated layers across the CLI, registry API, terminal interface, and continuous integration:
+
+- **Pure-Rust transactional engine (`zerotsoa-core`).** A single static Linux binary (`x86_64` and `aarch64`) with zero OpenSSL or runtime dependencies. Supports declarative Tier 1 mappings and classified Tier 2/3 `install.steps`, copy-by-default or symlink (`--link`) deployment, unified conflict diffs, BLAKE3-verified snapshots, write-ahead transaction logs (WAL), `--sandbox-preview`, and reproducible `Zerotsoafile.toml` bundles.
+- **Guided beginner TUI and compact inline search.** Running `zerotsoa` launches a three-step terminal workflow (**Discover & Filter → Inspect & Compatibility → Safe Install**) with universal light and dark theme contrast, an animated BD-Brick `0xTsoa` banner, mouse and keyboard support, and a persistent OS version footer. Running `zerotsoa search` opens a compact inline `[search | filter | type | sort]` bar without taking over your terminal.
+- **OS Compatibility Detector Bot (local and CI).** Automatically inspects `/etc/os-release`, Wayland or X11 session type, window manager, and installed package managers (`pacman`, `paru`, `yay`, `apt-get`, `dnf`, `zypper`, `xbps-install`, `nix-env`) to filter compatible setups on your laptop. The same engine powers `zerotsoa registry compat-bot`, auditing pull requests across **Arch, Fedora, Ubuntu, Debian, NixOS, and Void**.
+- **Static Registry API v1 and SHA-256 integrity.** Zero-database build-time endpoints (`/api/v1/index.json`, `/api/v1/packages.json`, `/api/v1/manifest.sha256`, and `/configs/<author>/<slug>/config.json`) paired with Schema v1.1 declarative `deploy` support and curated cross-distro package translation.
+- **Creator publishing and ownership verification.** Pure-Rust Git repository discovery (`zerotsoa publish`), local CI-parity validation (`zerotsoa validate`), GitHub OAuth Device Flow authentication (`0600` credential storage), automated PRs targeting `dev`, and repository ownership checks.
+- **Offline resilience and custom registry taps.** State commands operate with zero network access, discovery commands fall back cleanly to local cache with clear offline notices, and custom community registries merge seamlessly via `zerotsoa tap`.
+
+## Quick start and instant install
+
+Install the static `zerotsoa` binary (verified against `SHA256SUMS` before extracting into `~/.local/bin`, with no `sudo` required):
+
+```bash
+curl -fsSL https://0xtsoa.dev/install.sh | sh
+```
+
+Once installed, choose the workflow that matches how you work:
+
+```bash
+# 1. Launch the full beginner-friendly guided terminal interface
+zerotsoa
+
+# 2. Search in a compact inline bar without opening the full interface
+zerotsoa search hypr waybar
+
+# 3. Preview and install a setup directly (no search or TUI required)
+zerotsoa add alexays/waybar --dry-run
+zerotsoa add alexays/waybar -y
+
+# 4. Check OS compatibility, inspect installed setups, or undo cleanly
+zerotsoa compat
+zerotsoa installed
+zerotsoa rollback
+```
+
+## Complete command reference
+
+Run `zerotsoa --help` for the built-in command guide, or `zerotsoa <command> --help` for every flag on a specific subcommand.
+
+### Discovery and terminal interface
+
+- **`zerotsoa` / `zerotsoa ui` (`tui`)** — Launch the full guided terminal interface, defaulting to setups compatible with your detected OS (`--all`, `--offline`).
+- **`zerotsoa search [query...]`** — Open the compact inline search bar (`--wm`, `--distro`, `--style`, `--type`, `--sort`, `--all`, `--plain`, `--offline`).
+- **`zerotsoa filter`** — Filter configurations directly from the command line (`--compatible`, `--type`, `--wm`, `--distro`, `--style`, `--sort`).
+- **`zerotsoa info <author>/<slug>`** — Inspect metadata, pinned source commit, classified install steps (`--steps`), and upstream README (`--readme`).
+- **`zerotsoa compat [author/slug]` (`check-compat`)** — Detect your Linux environment and evaluate compatibility across the registry or for a single entry (`--distro`, `--only-compatible`).
+- **`zerotsoa banner`** — Preview the animated BD-Brick `0xTsoa` launch banner (disable anywhere with `--no-anim` or `ZEROTSOA_NO_ANIM=1`).
+
+### Direct install, drift and removal
+
+- **`zerotsoa add <id>` / `zerotsoa install <id>`** — Install directly with dry-run preview (`-n`), conflict policy (`--force`), symlink mode (`--link`), isolated `--sandbox-preview`, or non-interactive confirmation (`-y`).
+- **`zerotsoa remove <id>`** — Remove one installed setup directly and restore backed-up files.
+- **`zerotsoa uninstall [id]`** — Uninstall managed setups one by one interactively, by ID, or remove all managed setups with `--all`.
+- **`zerotsoa installed` (`list`) / `zerotsoa status`** — List installed setups, pinned commit SHAs, deployment mode, and local file drift.
+- **`zerotsoa diff [id]`** — Show unified diffs between your live dotfiles and the installed store snapshot.
+- **`zerotsoa update [id] [--all]`** — Update installed setups to the latest pinned commit SHA in the registry.
+- **`zerotsoa switch <id>`** — Roll back conflicting setups in the same compositor or category slot and switch cleanly.
+- **`zerotsoa history [id]` / `zerotsoa rollback [tx_id] [--recover]`** — Review deployment transaction logs, roll back atomically, or recover an interrupted transaction.
+
+### Bundles, taps and publishing
+
+- **`zerotsoa bundle export` / `apply <Zerotsoafile.toml>`** — Export your installed desktop stack into a portable manifest and reproduce it on another machine.
+- **`zerotsoa tap add | remove | list`** — Register and merge custom 0xTsoa-compatible registries into discovery and installs.
+- **`zerotsoa login` / `logout` / `whoami`** — Authenticate with GitHub via OAuth Device Flow or stdin token (`--with-token`).
+- **`zerotsoa publish [path]`** — Auto-discover a local dotfiles repo, validate locally, and open a PR against `0xTsoa:dev` (`--dry-run`, `--save-manifest`, `--bump`, `--via-issue`).
+- **`zerotsoa validate` / `zerotsoa registry <cmd>`** — Run local CI-parity schema, lint, `--scripts`, and `--network` validation, or run maintainer workflows including `zerotsoa registry compat-bot` and `zerotsoa registry schema --check`.
+- **`zerotsoa completions <bash|zsh|fish|elvish>`** — Generate shell completions.
+
+## Interactive shortcuts and offline mode
+
+Inside both the guided TUI (`zerotsoa`) and compact inline search (`zerotsoa search`):
+
+- **Type directly** to filter across names, authors, descriptions, window managers, themes, and tags (`Ctrl+U` clears the query).
+- **`Up` / `Down`** or mouse scroll moves the orange `[*]` cursor; **`Enter`** or clicking a row opens full details and OS compatibility.
+- **`Tab` / `F2`** toggles compatible vs. all OS entries; **`F3`** cycles desktop type; **`F4`** cycles sort order (`votes`, `stars`, `updated`).
+- **`o`** on the detail view opens the setup's GitHub repository in your browser; **`Backspace`** goes back one screen; **`Esc`** or clicking **`[ Quit (Esc) ]`** exits immediately from any page.
+
+When offline or when a connection drops, `zerotsoa` reports a clear offline status message while keeping local state commands (`installed`, `status`, `diff`, `history`, `rollback`, `remove`, `uninstall`, `validate`, `bundle export`) completely functional.
+
+For the full architectural reference, visit the [ZeroTsoa CLI & TUI Wiki](https://github.com/nyharena25/0xTsoa/wiki/ZeroTsoa-CLI-and-TUI), browse the [catalogue](/catalogue/), or [submit your own setup](/contribute/).
