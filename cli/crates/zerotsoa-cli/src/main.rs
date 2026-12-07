@@ -16,7 +16,8 @@ use walkdir::WalkDir;
 use zerotsoa_core::archive::fetch_and_extract_source;
 use zerotsoa_core::commands::{InstallAction, classify_command};
 use zerotsoa_core::compat::{
-    CompatLevel, HostProfile, detect_host_profile, evaluate_full_config, evaluate_index_entry,
+    CompatLevel, HostProfile, audit_config_matrix, detect_host_profile, evaluate_full_config,
+    evaluate_index_entry, render_compat_bot_markdown,
 };
 use zerotsoa_core::deploy::{
     ConflictPolicy, DeployStrategy, PlannedFileState, TransactionLog, atomic_write_bytes,
@@ -450,6 +451,15 @@ enum RegistryAction {
         sent: PathBuf,
         #[arg(long, default_value_t = 10)]
         batch_size: usize,
+    },
+    /// Audit config compatibility across Linux distros (used by PR Compatibility Bot)
+    CompatBot {
+        /// Output a GitHub PR-ready Markdown report
+        #[arg(long)]
+        markdown: bool,
+        /// Optional list of config JSON files to audit (defaults to all configs/*/*.json)
+        #[arg(long, num_args = 1..)]
+        only: Vec<PathBuf>,
     },
 }
 
@@ -2096,6 +2106,67 @@ fn run_compat(
     Ok(ExitCode::SUCCESS)
 }
 
+fn run_compat_bot(only: &[PathBuf], markdown: bool, json_out: bool) -> Result<ExitCode> {
+    let configs_dir = PathBuf::from("configs");
+    let targets: Vec<PathBuf> = if !only.is_empty() {
+        only.to_vec()
+    } else if configs_dir.is_dir() {
+        collect_config_files(&configs_dir)
+    } else {
+        Vec::new()
+    };
+
+    let pkg_map: Option<PackageMap> = fs::read_to_string("registry/packages.json")
+        .ok()
+        .and_then(|raw| serde_json::from_str::<PackageMap>(&raw).ok());
+
+    let mut audits = Vec::new();
+    for file in &targets {
+        let raw = match fs::read_to_string(file) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("  x {}: cannot read file: {e}", file.display());
+                continue;
+            }
+        };
+        let cfg: ConfigData = match serde_json::from_str(&raw) {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("  x {}: invalid JSON/schema: {e}", file.display());
+                continue;
+            }
+        };
+        let id = id_from_path(file)
+            .map(|p| p.id)
+            .unwrap_or_else(|| file.display().to_string());
+        audits.push(audit_config_matrix(&id, &cfg, pkg_map.as_ref()));
+    }
+
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&audits)?);
+    } else if markdown {
+        print!("{}", render_compat_bot_markdown(&audits));
+    } else {
+        println!(
+            "Compatibility Bot audited {} setup(s) across arch, fedora, ubuntu, debian, nixos, void:",
+            audits.len()
+        );
+        for a in &audits {
+            let cells: Vec<String> = a
+                .matrix
+                .iter()
+                .map(|c| format!("{}={}", c.distro, c.level.label()))
+                .collect();
+            println!("  {:<34} [{}] {}", a.id, a.display_server, cells.join(", "));
+            for w in &a.warnings {
+                println!("    ! {w}");
+            }
+        }
+    }
+
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run_ui(registry_url: &str, show_all: bool, offline: bool) -> Result<ExitCode> {
     if !io::stdout().is_terminal() {
         eprintln!("`zerotsoa ui` requires an interactive terminal (use `zerotsoa search --plain` or `zerotsoa filter` in scripts).");
@@ -2155,6 +2226,9 @@ fn main() -> Result<ExitCode> {
                     | Commands::Banner
                     | Commands::Bundle {
                         action: BundleAction::Export
+                    }
+                    | Commands::Registry {
+                        action: RegistryAction::CompatBot { markdown: true, .. }
                     }
             )
         );
@@ -2356,6 +2430,10 @@ fn main() -> Result<ExitCode> {
         | Commands::Registry {
             action: RegistryAction::Validate { only, .. },
         } => run_validate(&only, cli.json, cli.quiet),
+
+        Commands::Registry {
+            action: RegistryAction::CompatBot { markdown, only },
+        } => run_compat_bot(&only, markdown, cli.json),
 
         Commands::Completions { shell } => {
             let mut cmd = Cli::command();

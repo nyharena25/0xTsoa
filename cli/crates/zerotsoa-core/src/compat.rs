@@ -510,6 +510,127 @@ pub fn evaluate_full_config(
     }
 }
 
+/// Reference distros audited by the Compatibility Bot on every PR and registry audit.
+pub const MATRIX_DISTROS: &[&str] = &["arch", "fedora", "ubuntu", "debian", "nixos", "void"];
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DistroAuditCell {
+    pub distro: String,
+    pub level: CompatLevel,
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ConfigCompatAudit {
+    pub id: String,
+    pub name: String,
+    pub display_server: String,
+    pub declared_distros: Vec<String>,
+    pub matrix: Vec<DistroAuditCell>,
+    pub warnings: Vec<String>,
+}
+
+/// Audit a single configuration across all reference Linux distributions.
+pub fn audit_config_matrix(
+    id: &str,
+    cfg: &ConfigData,
+    pkg_map: Option<&PackageMap>,
+) -> ConfigCompatAudit {
+    let target_display = match cfg.display_server.as_str() {
+        "x11" => "x11",
+        _ => "wayland",
+    };
+
+    let mut matrix = Vec::with_capacity(MATRIX_DISTROS.len());
+    let mut warnings = Vec::new();
+
+    for &distro in MATRIX_DISTROS {
+        let host = HostProfile::simulated(distro, target_display);
+        let report = evaluate_full_config(&host, id, cfg, pkg_map);
+        let claimed = cfg.distros.iter().any(|d| host.matches_distro(d));
+
+        if claimed && report.level != CompatLevel::Compatible {
+            if let Some(detail) = report.reasons.iter().find(|r| {
+                r.contains("AUR") || r.contains("not in official") || r.contains("Requires")
+            }) {
+                warnings.push(format!(
+                    "`{id}` declares compatibility with `{distro}`, but detected caveat: {detail}"
+                ));
+            }
+        }
+
+        matrix.push(DistroAuditCell {
+            distro: distro.to_string(),
+            level: report.level,
+            notes: report.reasons,
+        });
+    }
+
+    ConfigCompatAudit {
+        id: id.to_string(),
+        name: cfg.name.clone(),
+        display_server: cfg.display_server.clone(),
+        declared_distros: cfg.distros.clone(),
+        matrix,
+        warnings,
+    }
+}
+
+/// Render a sticky GitHub PR Markdown report for the Compatibility Detector Bot.
+pub fn render_compat_bot_markdown(audits: &[ConfigCompatAudit]) -> String {
+    let mut out = String::new();
+    out.push_str("<!-- zerotsoa-compat-bot -->\n");
+    out.push_str("## 🤖 0xTsoa Compatibility Bot Report\n\n");
+
+    if audits.is_empty() {
+        out.push_str("No configuration JSON files were changed in this pull request.\n");
+        return out;
+    }
+
+    out.push_str(
+        "| Setup | Display | Arch | Fedora | Ubuntu | Debian | NixOS | Void |\n",
+    );
+    out.push_str(
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |\n",
+    );
+
+    for audit in audits {
+        let cell_badge = |distro: &str| -> &'static str {
+            match audit.matrix.iter().find(|c| c.distro == distro).map(|c| c.level) {
+                Some(CompatLevel::Compatible) => "✅",
+                Some(CompatLevel::Partial) => "⚠️",
+                Some(CompatLevel::Incompatible) => "❌",
+                None => "—",
+            }
+        };
+        out.push_str(&format!(
+            "| `{}` ({}) | `{}` | {} | {} | {} | {} | {} | {} |\n",
+            audit.id,
+            audit.name.replace('|', "\\|"),
+            audit.display_server,
+            cell_badge("arch"),
+            cell_badge("fedora"),
+            cell_badge("ubuntu"),
+            cell_badge("debian"),
+            cell_badge("nixos"),
+            cell_badge("void"),
+        ));
+    }
+
+    out.push_str("\nLegend: ✅ Compatible · ⚠️ Partial (missing official packages or AUR-only steps) · ❌ Incompatible\n");
+
+    let all_warnings: Vec<&String> = audits.iter().flat_map(|a| a.warnings.iter()).collect();
+    if !all_warnings.is_empty() {
+        out.push_str("\n### Detected Compatibility Notes\n");
+        for w in all_warnings {
+            out.push_str(&format!("- {w}\n"));
+        }
+    }
+
+    out.push_str("\n<sub>Generated automatically by `zerotsoa registry compat-bot` using `registry/packages.json`.</sub>\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -579,5 +700,51 @@ mod tests {
             evaluate_index_entry(&ubuntu_wayland, &x11_any).level,
             CompatLevel::Partial
         );
+    }
+
+    #[test]
+    fn compat_bot_audits_matrix_and_renders_markdown() {
+        let cfg: ConfigData = serde_json::from_value(serde_json::json!({
+            "name": "Hypr Starter",
+            "author": { "name": "alice", "github": "alice" },
+            "summary": "Beginner Hyprland dotfiles",
+            "license": "MIT",
+            "category": "dotfiles",
+            "wm": "hyprland",
+            "distros": ["any"],
+            "themeStyle": "nord",
+            "displayServer": "wayland",
+            "tags": [],
+            "source": {
+                "repo": "https://github.com/alice/hypr-starter",
+                "ref": "a".repeat(40),
+                "readme": "README.md"
+            },
+            "updatedAt": "2026-12-08",
+            "screenshots": [],
+            "install": {
+                "difficulty": "easy",
+                "reviewed": true,
+                "steps": [{
+                    "id": "deps",
+                    "title": "Install AUR helper package",
+                    "commands": ["yay -S hyprpaper-git"]
+                }]
+            }
+        }))
+        .expect("valid test config");
+
+        let audit = audit_config_matrix("alice/hypr-starter", &cfg, None);
+        assert_eq!(audit.matrix.len(), MATRIX_DISTROS.len());
+        let arch_cell = audit.matrix.iter().find(|c| c.distro == "arch").unwrap();
+        let ubuntu_cell = audit.matrix.iter().find(|c| c.distro == "ubuntu").unwrap();
+        assert_eq!(arch_cell.level, CompatLevel::Compatible);
+        assert_eq!(ubuntu_cell.level, CompatLevel::Incompatible);
+        assert!(!audit.warnings.is_empty());
+
+        let md = render_compat_bot_markdown(&[audit]);
+        assert!(md.contains("<!-- zerotsoa-compat-bot -->"));
+        assert!(md.contains("`alice/hypr-starter`"));
+        assert!(md.contains("Detected Compatibility Notes"));
     }
 }
