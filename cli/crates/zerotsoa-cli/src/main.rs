@@ -1,4 +1,5 @@
 mod banner;
+mod search_ui;
 
 use std::collections::HashMap;
 use std::fs;
@@ -101,7 +102,7 @@ enum Commands {
         offline: bool,
     },
 
-    /// Search indexed desktop configurations
+    /// Search indexed desktop configurations (opens compact interactive search bar in TTY)
     Search {
         query: Option<String>,
         #[arg(long)]
@@ -110,10 +111,16 @@ enum Commands {
         distro: Option<String>,
         #[arg(long)]
         style: Option<String>,
-        #[arg(long)]
+        #[arg(long = "type", visible_alias = "category")]
         category: Option<String>,
         #[arg(long, value_enum, default_value_t = SortArg::Votes)]
         sort: SortArg,
+        /// Show all OS entries instead of only compatible ones in interactive mode
+        #[arg(long)]
+        all: bool,
+        /// Print a plain table instead of opening the compact interactive search bar
+        #[arg(long)]
+        plain: bool,
         #[arg(long)]
         offline: bool,
     },
@@ -607,9 +614,12 @@ fn run_validate(only: &[PathBuf], json_out: bool, quiet: bool) -> Result<ExitCod
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_search(
     registry_url: &str,
     filter: SearchFilter,
+    show_all: bool,
+    plain: bool,
     offline: bool,
     json_out: bool,
 ) -> Result<ExitCode> {
@@ -619,6 +629,34 @@ fn run_search(
     };
     let client = RegistryClient::new(registry_url, &paths);
     let index = client.fetch_index(offline)?;
+
+    if !plain && !json_out && io::stdout().is_terminal() {
+        let host = detect_host_profile();
+        let outcome = search_ui::run_compact_search(
+            index,
+            host,
+            filter.query,
+            filter.category,
+            filter.sort,
+            !show_all,
+        )?;
+        return match outcome {
+            search_ui::SearchOutcome::Quit => Ok(ExitCode::SUCCESS),
+            search_ui::SearchOutcome::Install(id) => run_install(
+                registry_url,
+                &id,
+                false,
+                false,
+                false,
+                false,
+                false,
+                None,
+                offline,
+                false,
+            ),
+        };
+    }
+
     let hits = search_entries(&index, &filter);
 
     if json_out {
@@ -2001,6 +2039,8 @@ fn main() -> Result<ExitCode> {
             style,
             category,
             sort,
+            all,
+            plain,
             offline,
         } => run_search(
             &cli.registry,
@@ -2012,6 +2052,8 @@ fn main() -> Result<ExitCode> {
                 category,
                 sort: sort.into(),
             },
+            all,
+            plain,
             offline,
             cli.json,
         ),
