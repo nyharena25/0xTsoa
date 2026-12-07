@@ -1,0 +1,105 @@
+---
+import Base from '../layouts/Base.astro';
+import BdBrickLogo from '../components/BdBrickLogo.astro';
+import CommandLine from '../components/CommandLine.astro';
+import { withBase, REPO_URL } from '../../site.config';
+
+const locale = 'en';
+const siteRootUrl = new URL(withBase('/'), Astro.site).href;
+const installUrl = new URL(withBase('/install.sh'), Astro.site).href;
+
+const commands = [
+  { group: 'Interface & Search', cmd: 'zerotsoa', desc: 'Launch the beginner-friendly guided terminal interface (auto-detects your OS)' },
+  { group: 'Interface & Search', cmd: 'zerotsoa search [query]', desc: 'Open compact inline search bar [search | filter | type | sort]' },
+  { group: 'Interface & Search', cmd: 'zerotsoa filter --compatible', desc: 'List only setups compatible with this laptop and OS' },
+  { group: 'Interface & Search', cmd: 'zerotsoa compat [author/slug]', desc: 'Run the Compatibility Detector Bot across the registry or a single setup' },
+  { group: 'Direct Install & Undo', cmd: 'zerotsoa add <author>/<slug> -y', desc: 'Instant install directly without opening search or the TUI' },
+  { group: 'Direct Install & Undo', cmd: 'zerotsoa install <author>/<slug> -n', desc: 'Preview full deployment plan and conflict diffs safely (--dry-run)' },
+  { group: 'Direct Install & Undo', cmd: 'zerotsoa installed', desc: 'Show all installed setups, pinned commit SHAs, and local file drift' },
+  { group: 'Direct Install & Undo', cmd: 'zerotsoa remove <author>/<slug>', desc: 'Remove one installed setup and restore original backed-up files' },
+  { group: 'Direct Install & Undo', cmd: 'zerotsoa uninstall [--all]', desc: 'Uninstall setups one-by-one interactively or remove everything with --all' },
+  { group: 'Direct Install & Undo', cmd: 'zerotsoa rollback', desc: 'Roll back the latest deployment transaction with BLAKE3-verified backups' },
+  { group: 'Creator & Registry', cmd: 'zerotsoa publish', desc: 'Auto-discover your dotfiles repo, validate locally, and open a PR to 0xTsoa:dev' },
+  { group: 'Creator & Registry', cmd: 'zerotsoa bundle export', desc: 'Export your installed setups into a reproducible Zerotsoafile.toml' },
+];
+---
+
+<Base
+  title="zerotsoa CLI & Guided TUI — 0xTsoa"
+  description="Install, search, verify OS compatibility, and safely roll back Linux desktop ricing setups with the pure-Rust zerotsoa CLI."
+  locale={locale}
+  statusPrefix="[STATUS: "
+  statusInitial="CLI"
+  statusFinal="ZEROTSOA"
+>
+  <div class="max-w-5xl mx-auto px-4 lg:px-8 py-8 flex flex-col gap-8" data-pagefind-body>
+    <div class="bg-white border border-zinc-200 rounded-xl p-6 sm:p-8 shadow-xs">
+      <div class="inline-flex items-center gap-2 bg-zinc-100 border border-zinc-200 px-2.5 py-1 rounded-md font-mono text-xs font-semibold uppercase mb-3 text-zinc-700">
+        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+        <span>PURE RUST · ZERO RUNTIME DEPENDENCIES</span>
+      </div>
+      <h1 class="flex flex-wrap items-center gap-x-3 gap-y-2 font-display text-2xl sm:text-4xl uppercase font-bold text-zinc-900 tracking-tight">
+        <BdBrickLogo size="md" class="inline-flex text-zinc-900 align-middle shrink-0" />
+        <span data-page-title="true">CLI &amp; GUIDED TUI</span>
+      </h1>
+      <p class="font-sans text-base sm:text-lg text-zinc-700 mt-3 leading-relaxed">
+        Browse OS-compatible Linux setups, run compact inline searches, deploy dotfiles transactionally with BLAKE3 backups,
+        and undo any change with one command — all from a single static Linux binary.
+      </p>
+    </div>
+
+    <section class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-4">
+      <div class="border-b border-zinc-100 pb-3 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+        <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">01 // Install zerotsoa</h2>
+      </div>
+      <p class="font-sans text-sm text-zinc-700 leading-relaxed">
+        The installer downloads the static musl binary for your CPU (<code class="font-mono text-zinc-900">x86_64</code> or <code class="font-mono text-zinc-900">aarch64</code>),
+        verifies its SHA-256 checksum against <code class="font-mono text-zinc-900">SHA256SUMS</code>, and installs into <code class="font-mono text-zinc-900">~/.local/bin</code> with no root privileges required.
+      </p>
+      <CommandLine cmd={`curl -fsSL ${installUrl} | sh`} comment="# verify SHA-256 and install to ~/.local/bin/zerotsoa" />
+      <CommandLine cmd={`git clone ${REPO_URL}.git && cd 0xTsoa && cargo build --manifest-path cli/Cargo.toml --release`} comment="# or build locally from source" />
+      <div class="font-mono text-xs text-zinc-600 flex flex-wrap gap-4 pt-1">
+        <a href={withBase('/install.sh')} target="_blank" rel="noopener" class="underline font-semibold text-zinc-900">
+          Inspect install.sh
+        </a>
+        <span>·</span>
+        <a href={`${REPO_URL}/wiki/ZeroTsoa-CLI-and-TUI`} target="_blank" rel="noopener noreferrer" class="underline font-semibold text-zinc-900">
+          Full CLI &amp; TUI Wiki Reference
+        </a>
+        <span>·</span>
+        <a href={siteRootUrl} class="underline font-semibold text-zinc-900">
+          Browse Catalogue
+        </a>
+      </div>
+    </section>
+
+    <section class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-4">
+      <div class="border-b border-zinc-100 pb-3 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+        <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">02 // Core Commands</h2>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-mono text-xs">
+          <thead>
+            <tr class="border-b border-zinc-200 text-zinc-500 uppercase">
+              <th class="py-2 pr-4">Command</th>
+              <th class="py-2">Description</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-zinc-100">
+            {commands.map((row) => (
+              <tr>
+                <td class="py-2.5 pr-4 font-bold text-zinc-900 whitespace-nowrap">{row.cmd}</td>
+                <td class="py-2.5 font-sans text-sm text-zinc-700">{row.desc}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="font-mono text-xs text-zinc-600">
+        Run <code class="text-zinc-900">zerotsoa --help</code> in your terminal to see every command, alias, keyboard shortcut, and offline fallback option.
+      </p>
+    </section>
+  </div>
+</Base>

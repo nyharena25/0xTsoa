@@ -451,6 +451,10 @@ const renderedSteps = (install?.steps ?? []).map((step) => ({
           <CommandLine cmd={cliInstallCmd} comment="# 2. install safely (copy mode; add --link for symlinks)" />
           <CommandLine cmd="zerotsoa rollback" comment="# undo with one command" />
           <div class="flex flex-wrap items-center gap-3 pt-1 font-mono text-[11px] text-zinc-600">
+            <a href={withBase('/cli/')} class="underline font-semibold text-zinc-900">
+              Install zerotsoa CLI
+            </a>
+            <span>·</span>
             <a href={configJsonHref} target="_blank" rel="noopener" class="underline font-semibold text-zinc-900">
               View canonical config.json
             </a>
