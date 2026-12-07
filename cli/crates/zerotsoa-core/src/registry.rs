@@ -1,0 +1,462 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+
+use crate::deploy::atomic_write_bytes;
+use crate::packages::PackageMap;
+use crate::paths::ZeroTsoaPaths;
+use crate::schema::{ConfigData, validate_config};
+
+const MAX_API_BYTES: u64 = 16 * 1024 * 1024;
+const USER_AGENT: &str = concat!("zerotsoa/", env!("CARGO_PKG_VERSION"));
+
+#[derive(Debug, Error)]
+pub enum RegistryError {
+    #[error("network request to '{url}' failed: {message}")]
+    Http { url: String, message: String },
+    #[error("offline mode enabled and no cached file exists at {0}")]
+    OfflineCacheMiss(PathBuf),
+    #[error("checksum mismatch for '{path}': expected {expected}, got {actual}")]
+    ChecksumMismatch {
+        path: String,
+        expected: String,
+        actual: String,
+    },
+    #[error("configuration '{id}' failed validation: {errors}")]
+    InvalidConfig { id: String, errors: String },
+    #[error("configuration '{0}' not found in registry")]
+    NotFound(String),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("json error: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiV1Index {
+    pub api_version: u32,
+    pub registry: String,
+    pub count: usize,
+    pub entries: Vec<ApiV1IndexEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiV1IndexEntry {
+    pub id: String,
+    pub name: String,
+    pub author: ApiV1Author,
+    pub summary: String,
+    pub license: String,
+    pub category: String,
+    pub wm: String,
+    pub distros: Vec<String>,
+    pub theme_style: String,
+    pub display_server: String,
+    pub tags: Vec<String>,
+    pub source: ApiV1Source,
+    pub version: Option<String>,
+    pub updated_at: String,
+    pub tier: Option<u8>,
+    pub difficulty: Option<String>,
+    pub install_reviewed: bool,
+    pub votes: u64,
+    pub stars: u64,
+    pub config_path: String,
+    pub config_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiV1Author {
+    pub name: String,
+    pub github: String,
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApiV1Source {
+    pub repo: String,
+    #[serde(rename = "ref")]
+    pub git_ref: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct SearchFilter {
+    pub query: Option<String>,
+    pub wm: Option<String>,
+    pub distro: Option<String>,
+    pub style: Option<String>,
+    pub category: Option<String>,
+    pub sort: SearchSort,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SearchSort {
+    #[default]
+    Votes,
+    Stars,
+    Updated,
+}
+
+pub type ManifestMap = BTreeMap<String, String>;
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hex::encode(hasher.finalize())
+}
+
+pub fn parse_manifest_sha256(text: &str) -> ManifestMap {
+    let mut map = BTreeMap::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some((hash, path)) = trimmed.split_once("  ") {
+            if hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+                map.insert(path.trim().to_string(), hash.to_ascii_lowercase());
+            }
+        }
+    }
+    map
+}
+
+pub fn search_entries<'a>(
+    index: &'a ApiV1Index,
+    filter: &SearchFilter,
+) -> Vec<&'a ApiV1IndexEntry> {
+    let q = filter.query.as_deref().map(str::to_ascii_lowercase);
+    let mut results: Vec<&ApiV1IndexEntry> = index
+        .entries
+        .iter()
+        .filter(|e| {
+            if let Some(wm) = &filter.wm {
+                if !e.wm.eq_ignore_ascii_case(wm) && e.wm != "any" {
+                    return false;
+                }
+            }
+            if let Some(distro) = &filter.distro {
+                if !e
+                    .distros
+                    .iter()
+                    .any(|d| d.eq_ignore_ascii_case(distro) || d == "any")
+                {
+                    return false;
+                }
+            }
+            if let Some(style) = &filter.style {
+                if !e.theme_style.eq_ignore_ascii_case(style) {
+                    return false;
+                }
+            }
+            if let Some(cat) = &filter.category {
+                if !e.category.eq_ignore_ascii_case(cat) {
+                    return false;
+                }
+            }
+            if let Some(q) = &q {
+                let hay = format!(
+                    "{} {} {} {} {} {}",
+                    e.id,
+                    e.name,
+                    e.summary,
+                    e.wm,
+                    e.theme_style,
+                    e.tags.join(" ")
+                )
+                .to_ascii_lowercase();
+                if !hay.contains(q) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+
+    match filter.sort {
+        SearchSort::Votes => results.sort_by(|a, b| {
+            b.votes
+                .cmp(&a.votes)
+                .then_with(|| b.stars.cmp(&a.stars))
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+        SearchSort::Stars => results.sort_by(|a, b| {
+            b.stars
+                .cmp(&a.stars)
+                .then_with(|| b.votes.cmp(&a.votes))
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+        SearchSort::Updated => results.sort_by(|a, b| {
+            b.updated_at
+                .cmp(&a.updated_at)
+                .then_with(|| a.id.cmp(&b.id))
+        }),
+    }
+    results
+}
+
+pub struct RegistryClient {
+    base_url: String,
+    cache_dir: PathBuf,
+    agent: ureq::Agent,
+}
+
+impl RegistryClient {
+    pub fn new(base_url: impl Into<String>, paths: &ZeroTsoaPaths) -> Self {
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(10))
+            .timeout_read(Duration::from_secs(30))
+            .user_agent(USER_AGENT)
+            .build();
+        Self {
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+            cache_dir: paths.cache_dir.clone(),
+            agent,
+        }
+    }
+
+    fn local_root(&self) -> Option<PathBuf> {
+        if let Some(path) = self.base_url.strip_prefix("file://") {
+            Some(PathBuf::from(path))
+        } else if self.base_url.starts_with('/') {
+            Some(PathBuf::from(&self.base_url))
+        } else {
+            None
+        }
+    }
+
+    fn fetch_bytes_cached(
+        &self,
+        rel_path: &str,
+        cache_name: Option<&str>,
+        offline: bool,
+    ) -> Result<Vec<u8>, RegistryError> {
+        let clean_rel = rel_path.trim_start_matches('/');
+        if let Some(root) = self.local_root() {
+            let full = root.join(clean_rel);
+            if !full.exists() {
+                return Err(RegistryError::NotFound(rel_path.to_string()));
+            }
+            return Ok(fs::read(full)?);
+        }
+
+        let cache_file = cache_name.map(|n| self.cache_dir.join(n));
+        let etag_file = cache_name.map(|n| self.cache_dir.join(format!("{n}.etag")));
+
+        if offline {
+            if let Some(cf) = &cache_file {
+                if cf.exists() {
+                    return Ok(fs::read(cf)?);
+                }
+                return Err(RegistryError::OfflineCacheMiss(cf.clone()));
+            }
+            return Err(RegistryError::OfflineCacheMiss(self.cache_dir.clone()));
+        }
+
+        let url = format!("{}/{clean_rel}", self.base_url);
+        let mut req = self.agent.get(&url);
+        if let Some(ef) = &etag_file {
+            if let Ok(etag) = fs::read_to_string(ef) {
+                let trimmed = etag.trim();
+                if !trimmed.is_empty() && cache_file.as_ref().is_some_and(|f| f.exists()) {
+                    req = req.set("If-None-Match", trimmed);
+                }
+            }
+        }
+
+        match req.call() {
+            Ok(resp) => {
+                if resp.status() == 304 {
+                    if let Some(cf) = &cache_file {
+                        return Ok(fs::read(cf)?);
+                    }
+                }
+                let etag = resp.header("etag").map(ToString::to_string);
+                let mut bytes = Vec::new();
+                resp.into_reader()
+                    .take(MAX_API_BYTES)
+                    .read_to_end(&mut bytes)?;
+
+                if let Some(cf) = &cache_file {
+                    let _ = atomic_write_bytes(cf, &bytes, 0o644);
+                    if let (Some(ef), Some(tag)) = (&etag_file, etag) {
+                        let _ = atomic_write_bytes(ef, tag.as_bytes(), 0o644);
+                    }
+                }
+                Ok(bytes)
+            }
+            Err(ureq::Error::Status(404, _)) => Err(RegistryError::NotFound(rel_path.to_string())),
+            Err(err) => Err(RegistryError::Http {
+                url,
+                message: err.to_string(),
+            }),
+        }
+    }
+
+    pub fn fetch_index(&self, offline: bool) -> Result<ApiV1Index, RegistryError> {
+        let bytes = self.fetch_bytes_cached("/api/v1/index.json", Some("api-v1-index.json"), offline)?;
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    pub fn fetch_manifest(&self, offline: bool) -> Result<ManifestMap, RegistryError> {
+        let bytes = self.fetch_bytes_cached(
+            "/api/v1/manifest.sha256",
+            Some("api-v1-manifest.sha256"),
+            offline,
+        )?;
+        let text = String::from_utf8_lossy(&bytes);
+        Ok(parse_manifest_sha256(&text))
+    }
+
+    pub fn fetch_packages(&self, offline: bool) -> Result<PackageMap, RegistryError> {
+        let bytes = self.fetch_bytes_cached(
+            "/api/v1/packages.json",
+            Some("api-v1-packages.json"),
+            offline,
+        )?;
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
+    /// Fetch `/configs/<author>/<slug>/config.json`, verify its SHA-256 digest when provided,
+    /// and validate schema invariants before returning.
+    pub fn fetch_config_verified(
+        &self,
+        id: &str,
+        expected_sha256: Option<&str>,
+        offline: bool,
+    ) -> Result<ConfigData, RegistryError> {
+        let rel = format!("/configs/{id}/config.json");
+        let cache_key = format!("configs/{}.json", id.replace('/', "__"));
+        let bytes = self.fetch_bytes_cached(&rel, Some(&cache_key), offline)?;
+
+        if let Some(expected) = expected_sha256 {
+            let actual = sha256_hex(&bytes);
+            if !actual.eq_ignore_ascii_case(expected) {
+                return Err(RegistryError::ChecksumMismatch {
+                    path: rel,
+                    expected: expected.to_string(),
+                    actual,
+                });
+            }
+        }
+
+        let data: ConfigData = serde_json::from_slice(&bytes)?;
+        let author = id.split('/').next();
+        let errors = validate_config(&data, author);
+        if !errors.is_empty() {
+            return Err(RegistryError::InvalidConfig {
+                id: id.to_string(),
+                errors: errors.join("; "),
+            });
+        }
+        Ok(data)
+    }
+}
+
+/// Helper to locate a local `dist/` directory for file-based registry tests.
+pub fn file_registry_url(dir: &Path) -> String {
+    format!("file://{}", dir.display())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn verifies_local_file_registry_and_detects_checksum_mismatch() {
+        let tmp = TempDir::new().unwrap();
+        let dist = tmp.path().join("dist");
+        let home = tmp.path().join("home");
+        fs::create_dir_all(dist.join("api/v1")).unwrap();
+        fs::create_dir_all(dist.join("configs/alice/hypr-dots")).unwrap();
+        fs::create_dir_all(&home).unwrap();
+
+        let cfg_json = serde_json::json!({
+            "name": "Alice Hyprland",
+            "author": { "name": "alice", "github": "alice" },
+            "summary": "Reproducible declarative Hyprland configuration.",
+            "license": "MIT",
+            "updatedAt": "2026-12-07",
+            "distros": ["arch", "fedora"],
+            "category": "dotfiles",
+            "wm": "hyprland",
+            "themeStyle": "catppuccin",
+            "displayServer": "wayland",
+            "tags": ["waybar"],
+            "screenshots": [{ "url": "/screenshots/fallback-terminal.svg", "alt": "Preview" }],
+            "source": { "repo": "https://github.com/alice/dots", "ref": "a".repeat(40) },
+            "deploy": { "mappings": [{ "from": "hypr", "to": "~/.config/hypr" }] }
+        });
+        let cfg_bytes = format!("{}\n", serde_json::to_string_pretty(&cfg_json).unwrap());
+        let cfg_sha = sha256_hex(cfg_bytes.as_bytes());
+        fs::write(dist.join("configs/alice/hypr-dots/config.json"), &cfg_bytes).unwrap();
+
+        let index_json = serde_json::json!({
+            "apiVersion": 1,
+            "registry": "https://0xtsoa.dev",
+            "count": 1,
+            "entries": [{
+                "id": "alice/hypr-dots",
+                "name": "Alice Hyprland",
+                "author": { "name": "alice", "github": "alice", "verified": true },
+                "summary": "Reproducible declarative Hyprland configuration.",
+                "license": "MIT",
+                "category": "dotfiles",
+                "wm": "hyprland",
+                "distros": ["arch", "fedora"],
+                "themeStyle": "catppuccin",
+                "displayServer": "wayland",
+                "tags": ["waybar"],
+                "source": { "repo": "https://github.com/alice/dots", "ref": "a".repeat(40) },
+                "version": null,
+                "updatedAt": "2026-12-07",
+                "tier": 1,
+                "difficulty": "easy",
+                "installReviewed": true,
+                "votes": 42,
+                "stars": 120,
+                "configPath": "/configs/alice/hypr-dots/config.json",
+                "configSha256": cfg_sha
+            }]
+        });
+        fs::write(
+            dist.join("api/v1/index.json"),
+            serde_json::to_vec_pretty(&index_json).unwrap(),
+        )
+        .unwrap();
+
+        let paths = ZeroTsoaPaths::for_testing(&home);
+        let client = RegistryClient::new(file_registry_url(&dist), &paths);
+
+        let index = client.fetch_index(false).unwrap();
+        assert_eq!(index.count, 1);
+
+        let hits = search_entries(
+            &index,
+            &SearchFilter {
+                query: Some("hypr".to_string()),
+                distro: Some("fedora".to_string()),
+                ..Default::default()
+            },
+        );
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, "alice/hypr-dots");
+
+        let cfg = client
+            .fetch_config_verified("alice/hypr-dots", Some(&hits[0].config_sha256), false)
+            .unwrap();
+        assert_eq!(cfg.name, "Alice Hyprland");
+
+        let bad = client.fetch_config_verified("alice/hypr-dots", Some(&"0".repeat(64)), false);
+        assert!(matches!(bad, Err(RegistryError::ChecksumMismatch { .. })));
+    }
+}

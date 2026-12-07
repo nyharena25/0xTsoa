@@ -4,9 +4,12 @@
 //! cross-distro package translation, XDG state paths, and transactional safe
 //! dotfile deployment (path jail, BLAKE3 CAS snapshots, WAL, atomic rename, rollback).
 
+pub mod archive;
 pub mod commands;
 pub mod deploy;
 pub mod lint;
+pub mod lockfile;
 pub mod packages;
 pub mod paths;
+pub mod registry;
 pub mod schema;

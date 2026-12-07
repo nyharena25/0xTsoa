@@ -10,10 +10,18 @@ description = "Core pure-Rust library for the zerotsoa Linux desktop configurati
 
 [dependencies]
 blake3.workspace = true
+flate2.workspace = true
+hex.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+similar.workspace = true
+tar.workspace = true
 thiserror.workspace = true
+toml.workspace = true
+ureq.workspace = true
+walkdir.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

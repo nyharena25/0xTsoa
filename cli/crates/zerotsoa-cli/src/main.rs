@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -7,9 +8,21 @@ use anyhow::Result;
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::{Shell, generate};
 use walkdir::WalkDir;
-use zerotsoa_core::deploy::{TransactionLog, rollback_transaction};
+use zerotsoa_core::archive::fetch_and_extract_source;
+use zerotsoa_core::commands::{InstallAction, classify_command};
+use zerotsoa_core::deploy::{
+    ConflictPolicy, DeployStrategy, PlannedFileState, TransactionLog, deploy_mappings,
+    expand_deploy_mappings, plan_mappings, rollback_transaction,
+};
 use zerotsoa_core::lint::{LintSeverity, lint_install_steps};
+use zerotsoa_core::lockfile::{
+    DriftState, LockedEntry, Lockfile, check_entry_drift, diff_entry_against_store, parse_bundle,
+};
+use zerotsoa_core::packages::{PackageMap, TranslatedPackage, parse_os_release};
 use zerotsoa_core::paths::ZeroTsoaPaths;
+use zerotsoa_core::registry::{
+    RegistryClient, RegistryError, SearchFilter, SearchSort, search_entries,
+};
 use zerotsoa_core::schema::{ConfigData, id_from_path, is_valid_slug, validate_config};
 
 #[derive(Debug, Parser)]
@@ -35,12 +48,29 @@ struct Cli {
     #[arg(long, global = true)]
     no_color: bool,
 
-    /// Override registry origin URL
+    /// Override registry origin URL (supports https:// and file://)
     #[arg(long, global = true, env = "SITE_URL", default_value = "https://0xtsoa.dev")]
     registry: String,
 
     #[command(subcommand)]
     command: Commands,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum SortArg {
+    Votes,
+    Stars,
+    Updated,
+}
+
+impl From<SortArg> for SearchSort {
+    fn from(value: SortArg) -> Self {
+        match value {
+            SortArg::Votes => Self::Votes,
+            SortArg::Stars => Self::Stars,
+            SortArg::Updated => Self::Updated,
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -56,6 +86,8 @@ enum Commands {
         style: Option<String>,
         #[arg(long)]
         category: Option<String>,
+        #[arg(long, value_enum, default_value_t = SortArg::Votes)]
+        sort: SortArg,
         #[arg(long)]
         offline: bool,
     },
@@ -67,6 +99,8 @@ enum Commands {
         readme: bool,
         #[arg(long)]
         steps: bool,
+        #[arg(long)]
+        offline: bool,
     },
 
     /// Install a configuration safely with backup, conflict checks, and rollback
@@ -87,6 +121,8 @@ enum Commands {
         git_ref: Option<String>,
         #[arg(long)]
         sandbox_preview: bool,
+        #[arg(long)]
+        offline: bool,
     },
 
     /// Update installed configurations to the latest pinned commit SHA
@@ -211,6 +247,8 @@ enum BundleAction {
         yes: bool,
         #[arg(long)]
         link: bool,
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -296,6 +334,36 @@ enum RegistryAction {
     },
 }
 
+fn is_running_as_root() -> bool {
+    let Ok(status) = fs::read_to_string("/proc/self/status") else {
+        return false;
+    };
+    status.lines().any(|line| {
+        line.strip_prefix("Uid:")
+            .and_then(|rest| rest.split_whitespace().nth(1))
+            .is_some_and(|euid| euid == "0")
+    })
+}
+
+fn detect_host_distro() -> String {
+    fs::read_to_string("/etc/os-release")
+        .map(|raw| parse_os_release(&raw).0)
+        .unwrap_or_else(|_| "unknown".to_string())
+}
+
+fn confirm_prompt(question: &str, auto_yes: bool) -> bool {
+    if auto_yes {
+        return true;
+    }
+    print!("{question} [y/N] ");
+    let _ = io::stdout().flush();
+    let mut line = String::new();
+    if io::stdin().read_line(&mut line).is_err() {
+        return false;
+    }
+    matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
 fn collect_config_files(configs_dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for entry in WalkDir::new(configs_dir)
@@ -325,7 +393,6 @@ fn run_validate(only: &[PathBuf], json_out: bool, quiet: bool) -> Result<ExitCod
     let mut errors = 0usize;
     let mut warnings = 0usize;
 
-    // Case-insensitive ID collision check across all configs
     let mut seen: HashMap<String, String> = HashMap::new();
     for file in &all_files {
         if let Some(parsed) = id_from_path(file) {
@@ -431,6 +498,551 @@ fn run_validate(only: &[PathBuf], json_out: bool, quiet: bool) -> Result<ExitCod
     })
 }
 
+fn run_search(
+    registry_url: &str,
+    filter: SearchFilter,
+    offline: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(offline)?;
+    let hits = search_entries(&index, &filter);
+
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&hits)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    if hits.is_empty() {
+        println!("No matching configurations found.");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    println!(
+        "{:<36} {:<11} {:<11} {:<6} {:>6}  SUMMARY",
+        "ID", "CATEGORY", "WM", "TIER", "STARS"
+    );
+    for e in &hits {
+        let tier = e.tier.map_or_else(|| "-".to_string(), |t| format!("T{t}"));
+        let summary = if e.summary.len() > 64 {
+            format!("{}...", &e.summary[..61])
+        } else {
+            e.summary.clone()
+        };
+        println!(
+            "{:<36} {:<11} {:<11} {:<6} {:>6}  {}",
+            e.id, e.category, e.wm, tier, e.stars, summary
+        );
+    }
+    println!("\n{} result(s) from {}.", hits.len(), index.registry);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_info(
+    registry_url: &str,
+    id: &str,
+    show_steps: bool,
+    offline: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(offline)?;
+    let Some(meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(id)) else {
+        eprintln!("Configuration '{id}' not found in registry.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let cfg = match client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline) {
+        Ok(c) => c,
+        Err(RegistryError::ChecksumMismatch { .. }) => {
+            eprintln!("Integrity check failed for '{}'.", meta.id);
+            return Ok(ExitCode::from(5));
+        }
+        Err(e) => return Err(e.into()),
+    };
+
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "index": meta,
+                "config": cfg
+            }))?
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    println!("{} ({})", cfg.name, meta.id);
+    println!(
+        "  Author:   {} (@{}){}",
+        cfg.author.name,
+        cfg.author.github,
+        if meta.author.verified { " [verified]" } else { "" }
+    );
+    println!("  Summary:  {}", cfg.summary);
+    println!("  Source:   {} @ {}", cfg.source.repo, cfg.source.git_ref);
+    println!(
+        "  Platform: {} | {} | {} | distros: {}",
+        cfg.category,
+        cfg.wm,
+        cfg.display_server,
+        cfg.distros.join(", ")
+    );
+    println!(
+        "  Stats:    ★ {} | ▲ {} | tier: {} | license: {}",
+        meta.stars,
+        meta.votes,
+        meta.tier.map_or_else(|| "manual".to_string(), |t| format!("Tier {t}")),
+        cfg.license
+    );
+
+    if show_steps {
+        if let Some(deploy) = &cfg.deploy {
+            println!("\nDeclarative Deploy (Tier 1, strategy={}):", deploy.strategy);
+            for m in &deploy.mappings {
+                println!("  [map] {} -> {}", m.from, m.to);
+            }
+        }
+        if let Some(install) = &cfg.install {
+            for step in &install.steps {
+                println!("\n[{}] {}", step.id, step.title);
+                for cmd in &step.commands {
+                    for action in classify_command(cmd, &cfg.source) {
+                        println!("  [{:<8}] {}", action.kind_name(), cmd);
+                    }
+                }
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_install(
+    registry_url: &str,
+    id: &str,
+    dry_run: bool,
+    force: bool,
+    yes: bool,
+    link: bool,
+    skip_packages: bool,
+    ref_override: Option<String>,
+    offline: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    if is_running_as_root() {
+        eprintln!("Refusing to run as root (EUID=0). Run as your normal user.");
+        return Ok(ExitCode::FAILURE);
+    }
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(offline)?;
+    let Some(meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(id)) else {
+        eprintln!("Configuration '{id}' not found in registry.");
+        return Ok(ExitCode::FAILURE);
+    };
+
+    let mut cfg = match client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline) {
+        Ok(c) => c,
+        Err(RegistryError::ChecksumMismatch { path, expected, actual }) => {
+            eprintln!("Integrity check failed for {path}: expected {expected}, got {actual}");
+            return Ok(ExitCode::from(5));
+        }
+        Err(e) => return Err(e.into()),
+    };
+
+    if let Some(custom_ref) = ref_override {
+        eprintln!("Warning: overriding pinned ref {} with {custom_ref}", cfg.source.git_ref);
+        cfg.source.git_ref = custom_ref;
+    }
+
+    let host_distro = detect_host_distro();
+    let pkg_map: Option<PackageMap> = client.fetch_packages(offline).ok();
+    let strategy = if link {
+        DeployStrategy::Symlink
+    } else {
+        DeployStrategy::Copy
+    };
+
+    // Tier 1 declarative deploy path
+    if let Some(deploy) = &cfg.deploy {
+        if !json_out {
+            println!("[zerotsoa] {} ({}) — Tier 1 Native Declarative", cfg.name, meta.id);
+            println!("  Source:   {} @ {}", cfg.source.repo, cfg.source.git_ref);
+            println!("  Strategy: {:?} | Host distro: {}", strategy, host_distro);
+        }
+
+        if !skip_packages {
+            if let Some(pkgs) = &deploy.packages {
+                let mut requested: Vec<String> = Vec::new();
+                if let Some(common) = pkgs.get("common") {
+                    requested.extend(common.iter().cloned());
+                }
+                if let Some(specific) = pkgs.get(&host_distro) {
+                    requested.extend(specific.iter().cloned());
+                }
+                for p in &requested {
+                    let display = pkg_map.as_ref().map_or_else(
+                        || p.clone(),
+                        |m| match m.translate(p, &host_distro) {
+                            TranslatedPackage::Mapped(list) => list.join(", "),
+                            TranslatedPackage::Unavailable => format!("{p} (unavailable on {host_distro})"),
+                            TranslatedPackage::Unmapped(raw) => raw,
+                        },
+                    );
+                    if !json_out {
+                        println!("  [package] {display}");
+                    }
+                }
+            }
+        }
+
+        // Check if source archive is already extracted in package store; fetch if needed.
+        let pkg_root = paths.packages_dir().join(&meta.id).join(&cfg.source.git_ref);
+        let resolved_root = if pkg_root.is_dir() {
+            pkg_root
+        } else if dry_run && offline {
+            if !json_out {
+                for m in &deploy.mappings {
+                    println!("  [plan]    {} -> {}", m.from, m.to);
+                }
+                println!("\nDry run (offline): nothing was changed.");
+            }
+            return Ok(ExitCode::SUCCESS);
+        } else {
+            fetch_and_extract_source(&paths, &meta.id, &cfg.source)?
+        };
+
+        let expanded = expand_deploy_mappings(&resolved_root, &deploy.mappings)?;
+        let plan = plan_mappings(&paths, &expanded, strategy)?;
+
+        if json_out && dry_run {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "id": meta.id,
+                    "ref": cfg.source.git_ref,
+                    "tier": 1,
+                    "strategy": strategy,
+                    "dryRun": true,
+                    "operations": plan
+                }))?
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
+
+        let mut conflicts = 0usize;
+        for op in &plan {
+            match &op.state {
+                PlannedFileState::New => {
+                    if !json_out {
+                        println!("  [new]      {}", op.target_tilde);
+                    }
+                }
+                PlannedFileState::Identical => {
+                    if !json_out {
+                        println!("  [same]     {}", op.target_tilde);
+                    }
+                }
+                PlannedFileState::Conflict { diff } => {
+                    conflicts += 1;
+                    if !json_out {
+                        println!("  [conflict] {}", op.target_tilde);
+                        if let Some(d) = diff {
+                            for line in d.lines().take(25) {
+                                println!("             {line}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if dry_run {
+            println!("\nDry run: nothing was changed ({conflicts} conflict(s)).");
+            return Ok(ExitCode::SUCCESS);
+        }
+
+        if !confirm_prompt("Apply this deployment plan?", yes) {
+            println!("Cancelled. Nothing was changed.");
+            return Ok(ExitCode::SUCCESS);
+        }
+
+        let policy = if force {
+            ConflictPolicy::Replace
+        } else {
+            ConflictPolicy::Keep
+        };
+        let report = deploy_mappings(
+            &paths,
+            &meta.id,
+            &cfg.source.git_ref,
+            &expanded,
+            strategy,
+            policy,
+        )?;
+
+        let mut lock = Lockfile::load(&paths)?;
+        lock.entries.insert(
+            meta.id.clone(),
+            LockedEntry {
+                repo: cfg.source.repo.clone(),
+                git_ref: cfg.source.git_ref.clone(),
+                version: cfg.version.clone(),
+                tier: 1,
+                strategy,
+                last_tx: report.tx_id.clone(),
+                packages_added: vec![],
+                files: report.deployed_files,
+            },
+        );
+        lock.save(&paths)?;
+
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": true,
+                    "id": meta.id,
+                    "txId": report.tx_id,
+                    "applied": report.applied,
+                    "identical": report.identical,
+                    "keptConflicts": report.kept_conflicts.len()
+                }))?
+            );
+        } else {
+            println!(
+                "\nInstalled {} (tx: {}, {} applied, {} unchanged, {} kept).",
+                meta.id,
+                report.tx_id,
+                report.applied,
+                report.identical,
+                report.kept_conflicts.len()
+            );
+            println!("Undo with: zerotsoa rollback {}", report.tx_id);
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    // Legacy install.steps path (Tier 1/2/3 preview & plan)
+    let tier_label = meta
+        .tier
+        .map_or_else(|| "Manual".to_string(), |t| format!("Tier {t}"));
+    let mut actions_out = Vec::new();
+    if let Some(install) = &cfg.install {
+        for step in &install.steps {
+            for cmd in &step.commands {
+                for action in classify_command(cmd, &cfg.source) {
+                    actions_out.push((step.id.clone(), action));
+                }
+            }
+        }
+    }
+
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "id": meta.id,
+                "ref": cfg.source.git_ref,
+                "tier": meta.tier,
+                "hostDistro": host_distro,
+                "dryRun": dry_run,
+                "actions": actions_out.iter().map(|(s, a)| serde_json::json!({ "step": s, "action": a })).collect::<Vec<_>>()
+            }))?
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    println!("[zerotsoa] {} ({}) — {}", cfg.name, meta.id, tier_label);
+    println!("  Source: {} @ {}", cfg.source.repo, cfg.source.git_ref);
+    println!("  Host:   {host_distro}");
+    println!("\nPlan:");
+    for (step, action) in &actions_out {
+        match action {
+            InstallAction::Package { packages, aur } if !skip_packages => {
+                for p in packages {
+                    let note = if *aur && !matches!(host_distro.as_str(), "arch" | "endeavouros" | "manjaro") {
+                        format!("{p} (AUR — Arch-based only)")
+                    } else if let Some(map) = &pkg_map {
+                        match map.translate(p, &host_distro) {
+                            TranslatedPackage::Mapped(list) => list.join(", "),
+                            TranslatedPackage::Unavailable => format!("{p} (unavailable on {host_distro})"),
+                            TranslatedPackage::Unmapped(raw) => raw,
+                        }
+                    } else {
+                        p.clone()
+                    };
+                    println!("  [{step:<8}] [package]  {note}");
+                }
+            }
+            InstallAction::Package { .. } => {
+                println!("  [{step:<8}] [skipped]  packages (--skip-packages)");
+            }
+            InstallAction::Note { text } => {
+                println!("  [{step:<8}] [manual]   {text}");
+            }
+            InstallAction::Clone { args, .. } => {
+                println!("  [{step:<8}] [clone]    git clone {args}");
+            }
+            InstallAction::Copy { args, .. } => {
+                println!("  [{step:<8}] [copy]     cp {args}");
+            }
+            InstallAction::Append { line, file } => {
+                println!("  [{step:<8}] [append]   {file} += {line}");
+            }
+            InstallAction::Upstream { command } => {
+                println!("  [{step:<8}] [upstream] {command}");
+            }
+            InstallAction::System { command } => {
+                println!("  [{step:<8}] [system]   {command} (sudo, not undone by rollback)");
+            }
+            InstallAction::Reload { command } => {
+                println!("  [{step:<8}] [reload]   {command}");
+            }
+            InstallAction::Exec { command } => {
+                println!("  [{step:<8}] [run]      {command}");
+            }
+        }
+    }
+
+    if dry_run {
+        println!("\nDry run: nothing was changed.");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    eprintln!(
+        "\nThis entry uses legacy shell install.steps ({tier_label}). Full Tier 2/3 subprocess execution lands in Phase 2b; use `--dry-run` or the attested install.sh fallback in the meantime."
+    );
+    Ok(ExitCode::from(2))
+}
+
+fn run_status(json_out: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let lock = Lockfile::load(&paths)?;
+    let mut rows = Vec::new();
+    for (id, entry) in &lock.entries {
+        let drifts = check_entry_drift(&paths, entry);
+        let clean = drifts.iter().filter(|d| d.state == DriftState::Clean).count();
+        let modified = drifts.iter().filter(|d| d.state == DriftState::Modified).count();
+        let missing = drifts.iter().filter(|d| d.state == DriftState::Missing).count();
+        rows.push(serde_json::json!({
+            "id": id,
+            "ref": entry.git_ref,
+            "tier": entry.tier,
+            "strategy": entry.strategy,
+            "lastTx": entry.last_tx,
+            "clean": clean,
+            "modified": modified,
+            "missing": missing
+        }));
+    }
+
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&rows)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if lock.entries.is_empty() {
+        println!("No configurations installed yet (lockfile: {}).", paths.lock_file().display());
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    println!("{:<32} {:<9} {:<8} {:<10} DRIFT", "ENTRY", "REF", "MODE", "TX");
+    for (id, entry) in &lock.entries {
+        let drifts = check_entry_drift(&paths, entry);
+        let modified = drifts.iter().filter(|d| d.state == DriftState::Modified).count();
+        let missing = drifts.iter().filter(|d| d.state == DriftState::Missing).count();
+        let status = if modified == 0 && missing == 0 {
+            format!("clean ({} files)", drifts.len())
+        } else {
+            format!("{modified} modified, {missing} missing")
+        };
+        println!(
+            "{:<32} {:<9} {:<8} {:<10} {}",
+            id,
+            &entry.git_ref[..entry.git_ref.len().min(7)],
+            format!("{:?}", entry.strategy).to_lowercase(),
+            &entry.last_tx[..entry.last_tx.len().min(10)],
+            status
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_diff(filter_id: Option<&str>, json_out: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let lock = Lockfile::load(&paths)?;
+    let mut all_diffs = Vec::new();
+    for (id, entry) in &lock.entries {
+        if filter_id.is_some_and(|f| f != id) {
+            continue;
+        }
+        for (rel, diff) in diff_entry_against_store(&paths, id, entry) {
+            all_diffs.push(serde_json::json!({ "id": id, "file": rel, "diff": diff }));
+        }
+    }
+
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&all_diffs)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    if all_diffs.is_empty() {
+        println!("No local dotfile modifications detected.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    for item in all_diffs {
+        if let Some(d) = item.get("diff").and_then(|v| v.as_str()) {
+            print!("{d}");
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_remove(id: &str, dry_run: bool, yes: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let mut lock = Lockfile::load(&paths)?;
+    let Some(entry) = lock.entries.get(id).cloned() else {
+        eprintln!("Configuration '{id}' is not installed.");
+        return Ok(ExitCode::FAILURE);
+    };
+    if dry_run {
+        println!(
+            "[dry-run] Would roll back {} (tx {}) and remove from lockfile.",
+            id, entry.last_tx
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !confirm_prompt(&format!("Remove {id} and restore backed-up files?"), yes) {
+        println!("Cancelled. Nothing was changed.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let restored = rollback_transaction(&paths, &entry.last_tx)?;
+    lock.entries.remove(id);
+    lock.save(&paths)?;
+    println!("Removed {id} ({restored} path(s) restored).");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run_history(filter_id: Option<&str>, json_out: bool) -> Result<ExitCode> {
     let Some(paths) = ZeroTsoaPaths::from_env() else {
         eprintln!("HOME is not set.");
@@ -512,18 +1124,121 @@ fn run_rollback(tx_id: Option<String>, dry_run: bool) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn run_bundle(registry_url: &str, action: BundleAction, json_out: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    match action {
+        BundleAction::Export => {
+            let lock = Lockfile::load(&paths)?;
+            print!("{}", lock.export_bundle()?);
+            Ok(ExitCode::SUCCESS)
+        }
+        BundleAction::Apply {
+            file,
+            dry_run,
+            yes,
+            link,
+            force,
+        } => {
+            let raw = fs::read_to_string(&file)?;
+            let bundle = parse_bundle(&raw)?;
+            for item in bundle.entries {
+                let use_link = link || item.strategy == DeployStrategy::Symlink;
+                let code = run_install(
+                    registry_url,
+                    &item.id,
+                    dry_run,
+                    force,
+                    yes,
+                    use_link,
+                    false,
+                    Some(item.git_ref),
+                    false,
+                    json_out,
+                )?;
+                if code != ExitCode::SUCCESS {
+                    return Ok(code);
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Validate { only, .. }
-        | Commands::Registry {
-            action: RegistryAction::Validate { only, .. },
-        } => run_validate(&only, cli.json, cli.quiet),
+        Commands::Search {
+            query,
+            wm,
+            distro,
+            style,
+            category,
+            sort,
+            offline,
+        } => run_search(
+            &cli.registry,
+            SearchFilter {
+                query,
+                wm,
+                distro,
+                style,
+                category,
+                sort: sort.into(),
+            },
+            offline,
+            cli.json,
+        ),
+
+        Commands::Info {
+            id,
+            steps,
+            offline,
+            ..
+        } => run_info(&cli.registry, &id, steps, offline, cli.json),
+
+        Commands::Install {
+            id,
+            dry_run,
+            force,
+            yes,
+            link,
+            skip_packages,
+            git_ref,
+            offline,
+            ..
+        } => run_install(
+            &cli.registry,
+            &id,
+            dry_run,
+            force,
+            yes,
+            link,
+            skip_packages,
+            git_ref,
+            offline,
+            cli.json,
+        ),
+
+        Commands::Remove { id, dry_run, yes } => run_remove(&id, dry_run, yes),
+
+        Commands::Status => run_status(cli.json),
+
+        Commands::Diff { id } => run_diff(id.as_deref(), cli.json),
 
         Commands::History { id } => run_history(id.as_deref(), cli.json),
 
         Commands::Rollback { tx_id, dry_run, .. } => run_rollback(tx_id, dry_run),
+
+        Commands::Bundle { action } => run_bundle(&cli.registry, action, cli.json),
+
+        Commands::Validate { only, .. }
+        | Commands::Registry {
+            action: RegistryAction::Validate { only, .. },
+        } => run_validate(&only, cli.json, cli.quiet),
 
         Commands::Completions { shell } => {
             let mut cmd = Cli::command();
@@ -539,7 +1254,7 @@ fn main() -> Result<ExitCode> {
 
         _ => {
             eprintln!(
-                "Command is registered in the zerotsoa CLI surface and scheduled for Phase 2–3 implementation (see docs/CLI-SPEC.md)."
+                "Command is registered in the zerotsoa CLI surface and scheduled for Phase 3 implementation (see docs/CLI-SPEC.md)."
             );
             Ok(ExitCode::from(2))
         }

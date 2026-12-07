@@ -7,9 +7,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use walkdir::WalkDir;
 
+use crate::lockfile::{LockedFile, home_relative_key, unified_diff};
 use crate::paths::ZeroTsoaPaths;
-use crate::schema::is_protected_home_path;
+use crate::schema::{DeployMapping, is_protected_home_path};
 
 #[derive(Debug, Error)]
 pub enum DeployError {
@@ -81,8 +83,24 @@ pub enum ConflictPolicy {
 #[derive(Debug, Clone)]
 pub struct FileMapping {
     pub source: PathBuf,
+    pub source_rel: Option<String>,
     pub target_tilde: String,
     pub executable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum PlannedFileState {
+    New,
+    Identical,
+    Conflict { diff: Option<String> },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlannedFileOp {
+    pub target_tilde: String,
+    pub target_path: PathBuf,
+    pub state: PlannedFileState,
 }
 
 #[derive(Debug, Clone)]
@@ -91,6 +109,111 @@ pub struct DeployReport {
     pub applied: usize,
     pub identical: usize,
     pub kept_conflicts: Vec<PathBuf>,
+    pub deployed_files: BTreeMap<String, LockedFile>,
+}
+
+/// Expand Schema v1.1 `DeployMapping` items (files or directories) under `pkg_root`
+/// into deterministic, sorted per-file `FileMapping` operations.
+pub fn expand_deploy_mappings(
+    pkg_root: &Path,
+    mappings: &[DeployMapping],
+) -> Result<Vec<FileMapping>, DeployError> {
+    let mut out = Vec::new();
+    for m in mappings {
+        let src = pkg_root.join(&m.from);
+        if !src.exists() {
+            return Err(DeployError::MissingSource(src));
+        }
+        if src.is_file() {
+            out.push(FileMapping {
+                source: src,
+                source_rel: Some(m.from.clone()),
+                target_tilde: m.to.clone(),
+                executable: m.executable,
+            });
+        } else if src.is_dir() {
+            let mut entries: Vec<PathBuf> = WalkDir::new(&src)
+                .into_iter()
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().is_file())
+                .map(|e| e.into_path())
+                .collect();
+            entries.sort();
+
+            let dest_base = m.to.trim_end_matches('/');
+            for file in entries {
+                let rel_in_dir = file
+                    .strip_prefix(&src)
+                    .unwrap_or(&file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let rel_in_pkg = file
+                    .strip_prefix(pkg_root)
+                    .unwrap_or(&file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push(FileMapping {
+                    source: file,
+                    source_rel: Some(rel_in_pkg),
+                    target_tilde: format!("{dest_base}/{rel_in_dir}"),
+                    executable: m.executable,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Pure read-only dry-run planner: computes New / Identical / Conflict + unified diff
+/// without touching `$HOME` or state files.
+pub fn plan_mappings(
+    paths: &ZeroTsoaPaths,
+    mappings: &[FileMapping],
+    strategy: DeployStrategy,
+) -> Result<Vec<PlannedFileOp>, DeployError> {
+    let mut plan = Vec::new();
+    for m in mappings {
+        if !m.source.exists() {
+            return Err(DeployError::MissingSource(m.source.clone()));
+        }
+        let target = resolve_safe_home_target(&paths.home, &m.target_tilde)?;
+        let state = match fs::symlink_metadata(&target) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let existing = fs::read_link(&target)?;
+                if strategy == DeployStrategy::Symlink && existing == m.source {
+                    PlannedFileState::Identical
+                } else {
+                    PlannedFileState::Conflict { diff: None }
+                }
+            }
+            Ok(_) => {
+                let existing_hash = hash_file_blake3(&target)?;
+                let src_hash = hash_file_blake3(&m.source)?;
+                if strategy == DeployStrategy::Copy && existing_hash == src_hash {
+                    PlannedFileState::Identical
+                } else {
+                    let diff = match (fs::read_to_string(&target), fs::read_to_string(&m.source)) {
+                        (Ok(old), Ok(new)) => Some(unified_diff(
+                            &m.target_tilde,
+                            &old,
+                            &format!("incoming/{}", m.source_rel.as_deref().unwrap_or("file")),
+                            &new,
+                        )),
+                        _ => None,
+                    };
+                    PlannedFileState::Conflict { diff }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => PlannedFileState::New,
+            Err(e) => return Err(DeployError::Io(e)),
+        };
+        plan.push(PlannedFileOp {
+            target_tilde: m.target_tilde.clone(),
+            target_path: target,
+            state,
+        });
+    }
+    Ok(plan)
 }
 
 /// Canonical `$HOME` path jail: resolves the deepest existing ancestor via `fs::canonicalize`
@@ -245,6 +368,7 @@ pub fn deploy_mappings(
 
     let mut identical = 0usize;
     let mut kept_conflicts = Vec::new();
+    let mut deployed_files = BTreeMap::new();
     let mut planned: Vec<(FileMapping, PathBuf, Option<FileSnapshot>, FileSnapshot)> = Vec::new();
 
     for m in mappings {
@@ -264,6 +388,15 @@ pub fn deploy_mappings(
                 let existing_link = fs::read_link(&target)?;
                 if strategy == DeployStrategy::Symlink && existing_link == m.source {
                     identical += 1;
+                    deployed_files.insert(
+                        home_relative_key(&paths.home, &target),
+                        LockedFile {
+                            blake3: src_hash,
+                            mode: src_mode,
+                            kind: "symlink".to_string(),
+                            source_rel: m.source_rel.clone(),
+                        },
+                    );
                     continue;
                 }
                 if conflict_policy == ConflictPolicy::Keep {
@@ -278,6 +411,15 @@ pub fn deploy_mappings(
                 let existing_hash = hash_file_blake3(&target)?;
                 if strategy == DeployStrategy::Copy && existing_hash == src_hash {
                     identical += 1;
+                    deployed_files.insert(
+                        home_relative_key(&paths.home, &target),
+                        LockedFile {
+                            blake3: src_hash,
+                            mode: src_mode,
+                            kind: "file".to_string(),
+                            source_rel: m.source_rel.clone(),
+                        },
+                    );
                     continue;
                 }
                 if conflict_policy == ConflictPolicy::Keep {
@@ -293,13 +435,26 @@ pub fn deploy_mappings(
 
         let after = match strategy {
             DeployStrategy::Copy => FileSnapshot::File {
-                blake3: src_hash,
+                blake3: src_hash.clone(),
                 mode: src_mode,
             },
             DeployStrategy::Symlink => FileSnapshot::Symlink {
                 target: m.source.clone(),
             },
         };
+
+        deployed_files.insert(
+            home_relative_key(&paths.home, &target),
+            LockedFile {
+                blake3: src_hash,
+                mode: src_mode,
+                kind: match strategy {
+                    DeployStrategy::Copy => "file".to_string(),
+                    DeployStrategy::Symlink => "symlink".to_string(),
+                },
+                source_rel: m.source_rel.clone(),
+            },
+        );
 
         tx.operations.push(TxOperation {
             path: target.clone(),
@@ -335,6 +490,7 @@ pub fn deploy_mappings(
         applied: planned.len(),
         identical,
         kept_conflicts,
+        deployed_files,
     })
 }
 
@@ -410,11 +566,13 @@ mod tests {
         let mappings = vec![
             FileMapping {
                 source: incoming_existing.clone(),
+                source_rel: Some("hyprland.conf".to_string()),
                 target_tilde: "~/.config/hypr/hyprland.conf".to_string(),
                 executable: false,
             },
             FileMapping {
                 source: incoming_new.clone(),
+                source_rel: Some("waybar.json".to_string()),
                 target_tilde: "~/.config/waybar/config.json".to_string(),
                 executable: false,
             },
@@ -485,6 +643,7 @@ mod tests {
             "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             &[FileMapping {
                 source: src.clone(),
+                source_rel: Some("init.lua".to_string()),
                 target_tilde: "~/.config/nvim/init.lua".to_string(),
                 executable: false,
             }],
