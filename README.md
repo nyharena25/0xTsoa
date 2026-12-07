@@ -137,8 +137,14 @@ Each configuration page brings together everything needed to inspect and reprodu
 <br/><br/>
 
 ### 07. Contribute
-<p>Two ways to submit a setup: a direct pull request, or a GitHub issue form that the bot turns into a pull request.</p>
-<img src=".github/assets/screenshots/07-contribute.png" alt="0xTsoa contribution page" width="100%" />
+<p>Three ways to submit a setup: instant CLI publishing (<code>zerotsoa publish</code>), a GitHub issue form that opens a pull request automatically, or a direct pull request against <code>dev</code>.</p>
+<img src=".github/assets/screenshots/07-contribute.png" alt="0xTsoa contribution page with Method 0 zerotsoa CLI, Method 1 Direct Pull Request, and Method 2 GitHub Issue Form" width="100%" />
+
+<br/><br/>
+
+### 08. ZeroTsoa CLI & Guided TUI (Beta)
+<p>Pure-Rust static Linux binary with a 3-step Guided TUI: live OS and package-manager detection, offline fallback, interactive filtering, compatibility inspection, and transactional installs with BLAKE3 backups.</p>
+<img src=".github/assets/screenshots/08-zerotsoa-cli-tui.png" alt="zerotsoa CLI Guided TUI showing OS detection, search, and compatible Linux desktop configurations" width="100%" />
 
 </div>
 

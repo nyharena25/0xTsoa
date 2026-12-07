@@ -12,7 +12,7 @@ Created by Ny Harena RAVELOMANANTSOA ([GitHub](https://github.com/nyharena25) ·
 - [Catalogue](https://0xtsoa.dev/catalogue/): full configuration index filterable by desktop part, compositor/WM, distribution and theme style (`?category=`, `?wm=`, `?style=`, `?distro=`, `?q=`), 10 per page (`?p=`), sorted by `?sort=new|old|votes|popular`
 - [Contribute](https://0xtsoa.dev/contribute/): submission instructions for GitHub Issue Form and direct Pull Requests
 - [About](https://0xtsoa.dev/about/): what 0xTsoa is, name origin, and creator profile (Ny Harena RAVELOMANANTSOA)
-- [Media & Brand Kit](https://0xtsoa.dev/media/): official logo files (.png, .webp, .svg), 12 direct web app screenshots (.jpg, .webp), embeddable badges, and press fact sheet
+- [Media & Brand Kit](https://0xtsoa.dev/media/): official logo files (.png, .webp, .svg), 13 direct web app and CLI TUI screenshots (.jpg, .webp), embeddable badges, and press fact sheet
 - Configuration detail pages: `https://0xtsoa.dev/configs/<author>/<slug>/` (specifications table, assurance badges, step-by-step install commands and downloadable `.sh` script, optional SHA-256 script digest, screenshot gallery, rendered upstream README snapshot, and keybindings)
 
 {{DOCS}}

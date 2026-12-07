@@ -245,9 +245,9 @@ export const APP_SCREENSHOTS: readonly AppScreenshot[] = [
   {
     id: 'contribute',
     order: 11,
-    title: 'Zero-Database Contribution Pipeline',
-    caption: 'Submit configurations via Direct Pull Request against configs/<author>/<slug>.json or the zero-code GitHub Issue Form bot.',
-    alt: '0xTsoa Contribute page presenting Method 1 Direct Pull Request and Method 2 GitHub Issue Form side by side',
+    title: 'Zero-Database Contribution Pipeline (CLI, PR & Issue Form)',
+    caption: 'Submit configurations via Method 0 instant zerotsoa CLI publishing (zerotsoa publish), Method 1 Direct Pull Request against configs/<author>/<slug>.json, or Method 2 GitHub Issue Form.',
+    alt: '0xTsoa Contribute page presenting Method 0 instant publish via zerotsoa CLI above Method 1 Direct Pull Request and Method 2 GitHub Issue Form',
     jpgPath: '/media/screenshots/11-contribute.jpg',
     webpPath: '/media/screenshots/11-contribute.webp',
     width: 1024,
@@ -267,6 +267,20 @@ export const APP_SCREENSHOTS: readonly AppScreenshot[] = [
     height: 640,
     pagePath: '/contribute/',
     pageLabel: 'CI Security Rules',
+  },
+  {
+    id: 'zerotsoa-cli-tui',
+    order: 13,
+    title: 'ZeroTsoa Pure-Rust CLI & Guided TUI (Beta)',
+    caption: 'Interactive 3-step terminal interface (Discover & Filter, Inspect & Compatibility, Safe Install) with live OS/compositor detection, offline local fallback, and atomic BLAKE3 rollback.',
+    alt: 'zerotsoa pure-Rust Guided TUI displaying the 0xTsoa pixel-brick banner, detected OS and package manager, live search filter, and compatible Linux desktop configurations table',
+    jpgPath: '/media/screenshots/13-zerotsoa-cli-tui.jpg',
+    webpPath: '/media/screenshots/13-zerotsoa-cli-tui.webp',
+    width: 1024,
+    height: 597,
+    pagePath: '/docs/zerotsoa-cli/',
+    pageLabel: 'CLI & TUI',
+    featuredOnHome: true,
   },
 ] as const;
 
