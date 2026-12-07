@@ -1,0 +1,24 @@
+[package]
+name = "zerotsoa-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust CLI for the 0xTsoa Linux desktop configuration registry."
+
+[[bin]]
+name = "zerotsoa"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+clap_complete.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+walkdir.workspace = true
+zerotsoa-core = { path = "../zerotsoa-core" }

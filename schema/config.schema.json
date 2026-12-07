@@ -349,7 +349,7 @@
       "description": "Where the code lives and which exact version is listed."
     },
     "install": {
-      "description": "How to install it (section 02 of the page). Required, except for \"resource\" (Lists & guides) entries, which are read online.",
+      "description": "How to install it (section 02 of the page). Required, except for \"resource\" (Lists & guides) entries or entries using declarative deploy.",
       "type": "object",
       "properties": {
         "script": {
@@ -467,6 +467,202 @@
         "steps"
       ]
     },
+    "deploy": {
+      "description": "Optional Schema v1.1 declarative dotfile deployment block for Tier-1 native zerotsoa CLI installation (zero shell execution).",
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "default": "copy",
+          "description": "Preferred deployment mode hint for zerotsoa CLI. Users default to copy unless --link is passed.",
+          "type": "string",
+          "enum": [
+            "copy",
+            "symlink"
+          ]
+        },
+        "mappings": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240,
+                "pattern": "^[^/~*?$`|;\\\\][^?$`|;\\\\]*$",
+                "description": "Relative path inside source.repo at source.ref (e.g. \"config/hypr\")."
+              },
+              "to": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 240,
+                "pattern": "^~/.+$",
+                "description": "Destination inside the user home directory, starting with ~/ (e.g. \"~/.config/hypr\")."
+              },
+              "executable": {
+                "description": "Set executable permission (+x) on the deployed file.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Declarative repo-to-home file/folder mappings deployed transactionally by zerotsoa without shell execution."
+        },
+        "packages": {
+          "description": "Optional distro-scoped package lists (common, aur, arch, fedora, debian, etc.).",
+          "type": "object",
+          "properties": {
+            "common": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "aur": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "arch": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "endeavouros": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "manjaro": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "fedora": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "nixos": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "debian": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "ubuntu": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "mint": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "void": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "opensuse": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "gentoo": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            },
+            "alpine": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "reload": {
+          "description": "Optional best-effort session reload commands (e.g. \"hyprctl reload\").",
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "mappings"
+      ],
+      "additionalProperties": false
+    },
     "keybindings": {
       "default": [],
       "description": "Optional keyboard shortcuts table.",
@@ -551,8 +747,17 @@
     ]
   },
   "else": {
-    "required": [
-      "install"
+    "anyOf": [
+      {
+        "required": [
+          "install"
+        ]
+      },
+      {
+        "required": [
+          "deploy"
+        ]
+      }
     ]
   },
   "$id": "https://github.com/nyharena25/0xTsoa/blob/main/schema/config.schema.json",

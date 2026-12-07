@@ -13,8 +13,11 @@ on:
     paths:
       - 'configs/**'
       - 'schema/**'
+      - 'registry/**'
       - 'src/**'
       - 'scripts/**'
+      - 'cli/**'
+      - 'tests/fixtures/**'
 
 jobs:
   validate:
@@ -67,3 +70,28 @@ jobs:
         run: |
           shellcheck -s bash -S style src/lib/installer-runtime.sh
           shellcheck -S warning -e SC2088 dist/configs/*/*/install.sh
+
+  validate-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli -> target
+
+      - name: Run zerotsoa Rust unit & parity fixture tests
+        run: cargo test --manifest-path cli/Cargo.toml
+
+      - name: Run Clippy with -D warnings
+        run: cargo clippy --manifest-path cli/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run zerotsoa validate parity check across all configs
+        run: cargo run --manifest-path cli/Cargo.toml --bin zerotsoa -- validate --json

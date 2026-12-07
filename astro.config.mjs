@@ -66,7 +66,13 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
-      filter: (page) => !page.includes('/contribuer') && !page.endsWith('.sh') && !page.endsWith('.txt') && !page.endsWith('.json'),
+      filter: (page) =>
+        !page.includes('/contribuer') &&
+        !page.endsWith('.sh') &&
+        !page.endsWith('.txt') &&
+        !page.endsWith('.json') &&
+        !page.endsWith('.sha256') &&
+        !page.endsWith('.minisig'),
       serialize(item) {
         const lastmod = lastMod.get(item.url);
         if (lastmod) {

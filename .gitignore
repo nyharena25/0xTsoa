@@ -5,6 +5,7 @@ node_modules/
 .cache/
 coverage/
 .agents
+cli/target/
 
 # Generated runtime data
 src/generated/votes.json

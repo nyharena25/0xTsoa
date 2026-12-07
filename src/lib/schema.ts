@@ -134,6 +134,134 @@ export function extractRawRef(url: string): string | null {
 
 export const SOURCE_HOSTS = ['github.com', 'gitlab.com', 'codeberg.org'] as const;
 
+/** Sensitive home-relative paths that declarative dotfile mappings must never target. */
+export const PROTECTED_HOME_PREFIXES = [
+  '.ssh',
+  '.gnupg',
+  '.aws',
+  '.kube',
+  '.pki',
+  '.password-store',
+  '.config/gh',
+  '.config/0xtsoa',
+  '.local/state/0xtsoa',
+] as const;
+
+/** Commands that talk to a running compositor or desktop session through its IPC socket or D-Bus. */
+export const SESSION_RELOAD_RES = [
+  /^hyprctl\s+reload\b/,
+  /^swaymsg\s+reload\b/,
+  /^i3-msg\s+(?:reload|restart)\b/,
+  /^bspc\s+wm\s+-r\b/,
+  /^awesome-client\b/,
+  /^qdbus\b.*\breconfigure\b/,
+  /^niri\s+msg\b/,
+  /^herbstclient\s+reload\b/,
+  /^qtile\s+cmd-obj\b.*\breload/,
+] as const;
+
+const DEPLOY_PACKAGE_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9.+_:@/-]{0,79}$/;
+const DEPLOY_FROM_BAD_RE = /[*?$`|;\\]/;
+
+/** True when `target` (a `~/...` path) hits a protected home directory or any path inside it. */
+export function isProtectedHomePath(target: string): boolean {
+  if (!target.startsWith('~/')) return false;
+  const rel = stripTrailingSlashes(target.slice(2));
+  return PROTECTED_HOME_PREFIXES.some((prefix) => rel === prefix || rel.startsWith(`${prefix}/`));
+}
+
+/** True when `rel` is a safe repository-relative path with no leading slash, traversal, or shell metachars. */
+export function isSafeRepoRelativePath(rel: string): boolean {
+  if (!rel || rel.startsWith('/') || rel.startsWith('~') || DEPLOY_FROM_BAD_RE.test(rel)) return false;
+  const segs = rel.split('/');
+  return !segs.some((s) => s === '..' || s === '.');
+}
+
+/** True when `target` is a safe `~/...` destination path inside `$HOME` outside protected dirs. */
+export function isSafeHomeTarget(target: string): boolean {
+  if (!target.startsWith('~/') || target.length <= 2 || DEPLOY_FROM_BAD_RE.test(target)) return false;
+  const segs = target.slice(2).split('/').filter((s, i, arr) => !(i === arr.length - 1 && s === ''));
+  if (segs.length === 0 || segs.some((s) => !s || s === '..' || s === '.')) return false;
+  return !isProtectedHomePath(target);
+}
+
+const deployPackageList = z
+  .array(z.string().regex(DEPLOY_PACKAGE_NAME_RE, 'Invalid package name'))
+  .min(1)
+  .max(60);
+
+const deployPackagesSchema = z
+  .object({
+    common: deployPackageList.optional(),
+    aur: deployPackageList.optional(),
+    arch: deployPackageList.optional(),
+    endeavouros: deployPackageList.optional(),
+    manjaro: deployPackageList.optional(),
+    fedora: deployPackageList.optional(),
+    nixos: deployPackageList.optional(),
+    debian: deployPackageList.optional(),
+    ubuntu: deployPackageList.optional(),
+    mint: deployPackageList.optional(),
+    void: deployPackageList.optional(),
+    opensuse: deployPackageList.optional(),
+    gentoo: deployPackageList.optional(),
+    alpine: deployPackageList.optional(),
+  })
+  .strict();
+
+const deployMappingSchema = z
+  .object({
+    from: z
+      .string()
+      .min(1)
+      .max(240)
+      .refine(isSafeRepoRelativePath, { message: 'deploy.mappings[].from must be a clean relative repo path without .. or shell metacharacters' })
+      .meta({
+        pattern: '^[^/~*?$`|;\\\\][^?$`|;\\\\]*$',
+        description: 'Relative path inside source.repo at source.ref (e.g. "config/hypr").',
+      }),
+    to: z
+      .string()
+      .min(3)
+      .max(240)
+      .refine(isSafeHomeTarget, {
+        message: `deploy.mappings[].to must start with ~/ without .. segments and must not target protected paths (${PROTECTED_HOME_PREFIXES.join(', ')})`,
+      })
+      .meta({
+        pattern: '^~/.+$',
+        description: 'Destination inside the user home directory, starting with ~/ (e.g. "~/.config/hypr").',
+      }),
+    executable: z.boolean().optional().meta({ description: 'Set executable permission (+x) on the deployed file.' }),
+  })
+  .strict();
+
+export const deploySchema = z
+  .object({
+    strategy: z.enum(['copy', 'symlink']).default('copy').meta({
+      description: 'Preferred deployment mode hint for zerotsoa CLI. Users default to copy unless --link is passed.',
+    }),
+    mappings: z.array(deployMappingSchema).min(1).max(100).meta({
+      description: 'Declarative repo-to-home file/folder mappings deployed transactionally by zerotsoa without shell execution.',
+    }),
+    packages: deployPackagesSchema.optional().meta({
+      description: 'Optional distro-scoped package lists (common, aur, arch, fedora, debian, etc.).',
+    }),
+    reload: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(200)
+          .refine((c) => SESSION_RELOAD_RES.some((re) => re.test(c)), {
+            message: 'deploy.reload commands must be recognized compositor/WM session reload commands',
+          }),
+      )
+      .max(5)
+      .optional()
+      .meta({ description: 'Optional best-effort session reload commands (e.g. "hyprctl reload").' }),
+  })
+  .strict();
+
 /** "key = Label, key = Label" for enum descriptions, so editor hover help matches the site's labels. */
 const choices = (labels: Record<string, string>) => Object.entries(labels).map(([k, v]) => `${k} = ${v}`).join(', ');
 
@@ -311,7 +439,10 @@ export const configSchema = z
           .meta({ description: 'Optional download links (AUR, Flatpak, .deb…) shown as alternatives.' }),
       })
       .optional()
-      .meta({ description: 'How to install it (section 02 of the page). Required, except for "resource" (Lists & guides) entries, which are read online.' }),
+      .meta({ description: 'How to install it (section 02 of the page). Required, except for "resource" (Lists & guides) entries or entries using declarative deploy.' }),
+    deploy: deploySchema
+      .optional()
+      .meta({ description: 'Optional Schema v1.1 declarative dotfile deployment block for Tier-1 native zerotsoa CLI installation (zero shell execution).' }),
     keybindings: z
       .array(z.object({ keys: z.string().max(40), action: z.string().max(80), effect: z.string().max(120).optional() }))
       .max(30)
@@ -329,7 +460,7 @@ export const configSchema = z
   })
   .strict()
   .superRefine((data, ctx) => {
-    if (data.category !== 'resource' && !hasInstallSteps(data)) {
+    if (data.category !== 'resource' && !hasInstallableConfig(data)) {
       ctx.addIssue({ code: 'custom', path: ['install', 'steps'], message: NO_STEPS_MESSAGE });
     }
     const { errors } = validateCloneSteps(data);
@@ -341,19 +472,27 @@ export const configSchema = z
       });
     }
   })
-  // JSON Schema mirror of the install rule above (category defaults to dotfiles, so a missing category needs install).
-  .meta({ if: { properties: { category: { const: 'resource' } }, required: ['category'] }, else: { required: ['install'] } });
+  // JSON Schema mirror of the install/deploy rule above (category defaults to dotfiles, so a missing category needs install or deploy).
+  .meta({
+    if: { properties: { category: { const: 'resource' } }, required: ['category'] },
+    else: { anyOf: [{ required: ['install'] }, { required: ['deploy'] }] },
+  });
 
 // Astro's content sync calls `schema.extend({ $schema: ... })`, which Zod 4 forbids on refined objects with existing keys unless `safeExtend` is used.
 configSchema.extend = configSchema.safeExtend.bind(configSchema) as typeof configSchema.extend;
 
 export type ConfigData = z.output<typeof configSchema>;
 
-const NO_STEPS_MESSAGE = 'Provide at least one install step (deps), shown under "02. Installation & Deployment". Only "resource" (Lists & guides) entries may leave install out.';
+const NO_STEPS_MESSAGE = 'Provide at least one install step (deps) or a declarative deploy block, shown under "02. Installation & Deployment". Only "resource" (Lists & guides) entries may leave both out.';
 
-/** Entries without steps (reading lists) get a "Read online" block instead of the installer. */
-export function hasInstallSteps(data: { install?: { steps: unknown[] } }): boolean {
-  return (data.install?.steps.length ?? 0) > 0;
+/** Entries without steps or deploy mappings (reading lists) get a "Read online" block instead of the installer. */
+export function hasInstallSteps(data: { install?: { steps: unknown[] }; deploy?: { mappings: unknown[] } }): boolean {
+  return (data.install?.steps.length ?? 0) > 0 || (data.deploy?.mappings.length ?? 0) > 0;
+}
+
+/** Alias expressing that an entry can be installed via either install.steps or declarative deploy. */
+export function hasInstallableConfig(data: { install?: { steps: unknown[] }; deploy?: { mappings: unknown[] } }): boolean {
+  return hasInstallSteps(data);
 }
 export type ConfigInput = z.input<typeof configSchema>;
 
@@ -429,7 +568,11 @@ export function validateCloneSteps(data: {
   return { errors, warnings };
 }
 
-type StepsData = { source: { repo: string }; install?: { steps: { commands: string[] }[] } };
+type StepsData = {
+  source: { repo: string };
+  install?: { steps: { commands: string[] }[] };
+  deploy?: { mappings: { from: string }[] };
+};
 
 /** The commands of every step, trimmed, without blank lines and `#` notes. */
 function activeCommands(data: StepsData): string[] {
@@ -509,6 +652,10 @@ export function repoPathsInSteps(data: StepsData): string[] {
   const found = new Set<string>();
   const state: CloneState = { dest: null, cwd: null };
   for (const part of activeCommands(data).flatMap((c) => splitOnAnd(c))) scanPart(part, repo, state, found);
+  for (const mapping of data.deploy?.mappings ?? []) {
+    const clean = stripTrailingSlashes(mapping.from.trim());
+    if (clean) found.add(clean);
+  }
   return [...found];
 }
 

@@ -1,0 +1,432 @@
+{
+  "version": 1,
+  "packages": {
+    "adw-gtk-theme": {
+      "arch": ["adw-gtk-theme"],
+      "fedora": ["adw-gtk3-theme"],
+      "debian": null,
+      "ubuntu": null,
+      "void": ["adw-gtk3-theme"],
+      "nixos": ["adw-gtk3"]
+    },
+    "alacritty": {
+      "arch": ["alacritty"],
+      "fedora": ["alacritty"],
+      "debian": ["alacritty"],
+      "ubuntu": ["alacritty"],
+      "opensuse": ["alacritty"],
+      "void": ["alacritty"],
+      "alpine": ["alacritty"],
+      "nixos": ["alacritty"]
+    },
+    "awesome": {
+      "arch": ["awesome"],
+      "fedora": ["awesome"],
+      "debian": ["awesome"],
+      "ubuntu": ["awesome"],
+      "opensuse": ["awesome"],
+      "void": ["awesome"],
+      "alpine": ["awesome"],
+      "nixos": ["awesome"]
+    },
+    "base-devel": {
+      "arch": ["base-devel"],
+      "fedora": ["gcc", "gcc-c++", "make", "pkgconf-pkg-config"],
+      "debian": ["build-essential", "pkg-config"],
+      "ubuntu": ["build-essential", "pkg-config"],
+      "opensuse": ["gcc", "gcc-c++", "make", "pkgconf"],
+      "void": ["base-devel"],
+      "alpine": ["build-base"],
+      "nixos": ["stdenv"]
+    },
+    "bemenu": {
+      "arch": ["bemenu"],
+      "fedora": ["bemenu"],
+      "debian": ["bemenu"],
+      "ubuntu": ["bemenu"],
+      "void": ["bemenu"],
+      "alpine": ["bemenu"],
+      "nixos": ["bemenu"]
+    },
+    "bspwm": {
+      "arch": ["bspwm"],
+      "fedora": ["bspwm"],
+      "debian": ["bspwm"],
+      "ubuntu": ["bspwm"],
+      "opensuse": ["bspwm"],
+      "void": ["bspwm"],
+      "alpine": ["bspwm"],
+      "nixos": ["bspwm"]
+    },
+    "chezmoi": {
+      "arch": ["chezmoi"],
+      "fedora": ["chezmoi"],
+      "void": ["chezmoi"],
+      "alpine": ["chezmoi"],
+      "nixos": ["chezmoi"]
+    },
+    "dmenu": {
+      "arch": ["dmenu"],
+      "fedora": ["dmenu"],
+      "debian": ["suckless-tools"],
+      "ubuntu": ["suckless-tools"],
+      "opensuse": ["dmenu"],
+      "void": ["dmenu"],
+      "alpine": ["dmenu"],
+      "nixos": ["dmenu"]
+    },
+    "dolphin": {
+      "arch": ["dolphin"],
+      "fedora": ["dolphin"],
+      "debian": ["dolphin"],
+      "ubuntu": ["dolphin"],
+      "opensuse": ["dolphin"],
+      "void": ["dolphin"],
+      "alpine": ["dolphin"],
+      "nixos": ["kdePackages.dolphin"]
+    },
+    "dunst": {
+      "arch": ["dunst"],
+      "fedora": ["dunst"],
+      "debian": ["dunst"],
+      "ubuntu": ["dunst"],
+      "opensuse": ["dunst"],
+      "void": ["dunst"],
+      "alpine": ["dunst"],
+      "nixos": ["dunst"]
+    },
+    "eww": {
+      "aur": ["eww"],
+      "nixos": ["eww"]
+    },
+    "fastfetch": {
+      "arch": ["fastfetch"],
+      "fedora": ["fastfetch"],
+      "debian": ["fastfetch"],
+      "ubuntu": ["fastfetch"],
+      "opensuse": ["fastfetch"],
+      "void": ["fastfetch"],
+      "alpine": ["fastfetch"],
+      "nixos": ["fastfetch"]
+    },
+    "feh": {
+      "arch": ["feh"],
+      "fedora": ["feh"],
+      "debian": ["feh"],
+      "ubuntu": ["feh"],
+      "opensuse": ["feh"],
+      "void": ["feh"],
+      "alpine": ["feh"],
+      "nixos": ["feh"]
+    },
+    "foot": {
+      "arch": ["foot"],
+      "fedora": ["foot"],
+      "debian": ["foot"],
+      "ubuntu": ["foot"],
+      "opensuse": ["foot"],
+      "void": ["foot"],
+      "alpine": ["foot"],
+      "nixos": ["foot"]
+    },
+    "fuzzel": {
+      "arch": ["fuzzel"],
+      "fedora": ["fuzzel"],
+      "debian": ["fuzzel"],
+      "ubuntu": ["fuzzel"],
+      "opensuse": ["fuzzel"],
+      "void": ["fuzzel"],
+      "alpine": ["fuzzel"],
+      "nixos": ["fuzzel"]
+    },
+    "git": {
+      "arch": ["git"],
+      "fedora": ["git"],
+      "debian": ["git"],
+      "ubuntu": ["git"],
+      "opensuse": ["git"],
+      "void": ["git"],
+      "alpine": ["git"],
+      "nixos": ["git"]
+    },
+    "hyprland": {
+      "arch": ["hyprland"],
+      "fedora": ["hyprland"],
+      "opensuse": ["hyprland"],
+      "alpine": ["hyprland"],
+      "nixos": ["hyprland"]
+    },
+    "hyprlock": {
+      "arch": ["hyprlock"],
+      "fedora": ["hyprlock"],
+      "opensuse": ["hyprlock"],
+      "alpine": ["hyprlock"],
+      "nixos": ["hyprlock"]
+    },
+    "hyprpaper": {
+      "arch": ["hyprpaper"],
+      "fedora": ["hyprpaper"],
+      "opensuse": ["hyprpaper"],
+      "alpine": ["hyprpaper"],
+      "nixos": ["hyprpaper"]
+    },
+    "i3": {
+      "arch": ["i3-wm"],
+      "fedora": ["i3"],
+      "debian": ["i3-wm"],
+      "ubuntu": ["i3-wm"],
+      "opensuse": ["i3"],
+      "void": ["i3"],
+      "alpine": ["i3wm"],
+      "nixos": ["i3"]
+    },
+    "i3status": {
+      "arch": ["i3status"],
+      "fedora": ["i3status"],
+      "debian": ["i3status"],
+      "ubuntu": ["i3status"],
+      "opensuse": ["i3status"],
+      "void": ["i3status"],
+      "alpine": ["i3status"],
+      "nixos": ["i3status"]
+    },
+    "kitty": {
+      "arch": ["kitty"],
+      "fedora": ["kitty"],
+      "debian": ["kitty"],
+      "ubuntu": ["kitty"],
+      "opensuse": ["kitty"],
+      "void": ["kitty"],
+      "alpine": ["kitty"],
+      "nixos": ["kitty"]
+    },
+    "labwc": {
+      "arch": ["labwc"],
+      "fedora": ["labwc"],
+      "debian": ["labwc"],
+      "ubuntu": ["labwc"],
+      "opensuse": ["labwc"],
+      "void": ["labwc"],
+      "alpine": ["labwc"],
+      "nixos": ["labwc"]
+    },
+    "ly": {
+      "arch": ["ly"],
+      "void": ["ly"],
+      "nixos": ["ly"]
+    },
+    "mako": {
+      "arch": ["mako"],
+      "fedora": ["mako"],
+      "debian": ["mako-notifier"],
+      "ubuntu": ["mako-notifier"],
+      "opensuse": ["mako"],
+      "void": ["mako"],
+      "alpine": ["mako"],
+      "nixos": ["mako"]
+    },
+    "matugen": {
+      "arch": ["matugen"],
+      "nixos": ["matugen"]
+    },
+    "niri": {
+      "arch": ["niri"],
+      "fedora": ["niri"],
+      "alpine": ["niri"],
+      "nixos": ["niri"]
+    },
+    "nwg-look": {
+      "arch": ["nwg-look"],
+      "fedora": ["nwg-look"],
+      "void": ["nwg-look"],
+      "alpine": ["nwg-look"],
+      "nixos": ["nwg-look"]
+    },
+    "papirus-icon-theme": {
+      "arch": ["papirus-icon-theme"],
+      "fedora": ["papirus-icon-theme"],
+      "debian": ["papirus-icon-theme"],
+      "ubuntu": ["papirus-icon-theme"],
+      "opensuse": ["papirus-icon-theme"],
+      "void": ["papirus-icon-theme"],
+      "alpine": ["papirus-icon-theme"],
+      "nixos": ["papirus-icon-theme"]
+    },
+    "picom": {
+      "arch": ["picom"],
+      "fedora": ["picom"],
+      "debian": ["picom"],
+      "ubuntu": ["picom"],
+      "opensuse": ["picom"],
+      "void": ["picom"],
+      "alpine": ["picom"],
+      "nixos": ["picom"]
+    },
+    "pipewire-pulse": {
+      "arch": ["pipewire-pulse"],
+      "fedora": ["pipewire-pulseaudio"],
+      "debian": ["pipewire-pulse"],
+      "ubuntu": ["pipewire-pulse"],
+      "opensuse": ["pipewire-pulseaudio"],
+      "void": ["pipewire"],
+      "alpine": ["pipewire-pulse"],
+      "nixos": ["pipewire"]
+    },
+    "plank": {
+      "arch": ["plank"],
+      "fedora": ["plank"],
+      "debian": ["plank"],
+      "ubuntu": ["plank"],
+      "opensuse": ["plank"],
+      "void": ["plank"],
+      "nixos": ["plank"]
+    },
+    "polybar": {
+      "arch": ["polybar"],
+      "fedora": ["polybar"],
+      "debian": ["polybar"],
+      "ubuntu": ["polybar"],
+      "opensuse": ["polybar"],
+      "void": ["polybar"],
+      "alpine": ["polybar"],
+      "nixos": ["polybar"]
+    },
+    "python-pywal": {
+      "arch": ["python-pywal"],
+      "fedora": ["python3-pywal"],
+      "void": ["pywal"],
+      "nixos": ["pywal"]
+    },
+    "qtile": {
+      "arch": ["qtile"],
+      "fedora": ["qtile"],
+      "opensuse": ["qtile"],
+      "void": ["qtile"],
+      "alpine": ["qtile"],
+      "nixos": ["qtile"]
+    },
+    "rofi": {
+      "arch": ["rofi"],
+      "fedora": ["rofi"],
+      "debian": ["rofi"],
+      "ubuntu": ["rofi"],
+      "opensuse": ["rofi"],
+      "void": ["rofi"],
+      "alpine": ["rofi"],
+      "nixos": ["rofi"]
+    },
+    "sway": {
+      "arch": ["sway"],
+      "fedora": ["sway"],
+      "debian": ["sway"],
+      "ubuntu": ["sway"],
+      "opensuse": ["sway"],
+      "void": ["sway"],
+      "alpine": ["sway"],
+      "nixos": ["sway"]
+    },
+    "swaybg": {
+      "arch": ["swaybg"],
+      "fedora": ["swaybg"],
+      "debian": ["swaybg"],
+      "ubuntu": ["swaybg"],
+      "opensuse": ["swaybg"],
+      "void": ["swaybg"],
+      "alpine": ["swaybg"],
+      "nixos": ["swaybg"]
+    },
+    "swayidle": {
+      "arch": ["swayidle"],
+      "fedora": ["swayidle"],
+      "debian": ["swayidle"],
+      "ubuntu": ["swayidle"],
+      "opensuse": ["swayidle"],
+      "void": ["swayidle"],
+      "alpine": ["swayidle"],
+      "nixos": ["swayidle"]
+    },
+    "swaylock": {
+      "arch": ["swaylock"],
+      "fedora": ["swaylock"],
+      "debian": ["swaylock"],
+      "ubuntu": ["swaylock"],
+      "opensuse": ["swaylock"],
+      "void": ["swaylock"],
+      "alpine": ["swaylock"],
+      "nixos": ["swaylock"]
+    },
+    "swaync": {
+      "arch": ["swaync"],
+      "fedora": ["SwayNotificationCenter"],
+      "debian": ["sway-notification-center"],
+      "ubuntu": ["sway-notification-center"],
+      "opensuse": ["SwayNotificationCenter"],
+      "void": ["SwayNotificationCenter"],
+      "alpine": ["swaync"],
+      "nixos": ["swaynotificationcenter"]
+    },
+    "tint2": {
+      "arch": ["tint2"],
+      "fedora": ["tint2"],
+      "debian": ["tint2"],
+      "ubuntu": ["tint2"],
+      "opensuse": ["tint2"],
+      "void": ["tint2"],
+      "alpine": ["tint2"],
+      "nixos": ["tint2"]
+    },
+    "ttf-jetbrains-mono-nerd": {
+      "arch": ["ttf-jetbrains-mono-nerd"],
+      "fedora": ["jetbrains-mono-fonts-all"],
+      "debian": ["fonts-jetbrains-mono"],
+      "ubuntu": ["fonts-jetbrains-mono"],
+      "opensuse": ["jetbrains-mono-fonts"],
+      "void": ["font-jetbrains-mono-ttf"],
+      "alpine": ["font-jetbrains-mono-nerd"],
+      "nixos": ["nerd-fonts.jetbrains-mono"]
+    },
+    "wallust": {
+      "arch": ["wallust"],
+      "nixos": ["wallust"]
+    },
+    "waybar": {
+      "arch": ["waybar"],
+      "fedora": ["waybar"],
+      "debian": ["waybar"],
+      "ubuntu": ["waybar"],
+      "opensuse": ["waybar"],
+      "void": ["Waybar"],
+      "alpine": ["waybar"],
+      "nixos": ["waybar"]
+    },
+    "wayfire": {
+      "arch": ["wayfire"],
+      "fedora": ["wayfire"],
+      "debian": ["wayfire"],
+      "ubuntu": ["wayfire"],
+      "void": ["wayfire"],
+      "alpine": ["wayfire"],
+      "nixos": ["wayfire"]
+    },
+    "xdg-desktop-portal-gnome": {
+      "arch": ["xdg-desktop-portal-gnome"],
+      "fedora": ["xdg-desktop-portal-gnome"],
+      "debian": ["xdg-desktop-portal-gnome"],
+      "ubuntu": ["xdg-desktop-portal-gnome"],
+      "opensuse": ["xdg-desktop-portal-gnome"],
+      "void": ["xdg-desktop-portal-gnome"],
+      "alpine": ["xdg-desktop-portal-gnome"],
+      "nixos": ["xdg-desktop-portal-gnome"]
+    },
+    "yadm": {
+      "arch": ["yadm"],
+      "fedora": ["yadm"],
+      "debian": ["yadm"],
+      "ubuntu": ["yadm"],
+      "opensuse": ["yadm"],
+      "void": ["yadm"],
+      "alpine": ["yadm"],
+      "nixos": ["yadm"]
+    }
+  }
+}

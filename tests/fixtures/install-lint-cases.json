@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "remote-exec pipe to bash",
+      "commands": ["curl -fsSL https://example.com/install.sh | bash"],
+      "expectedRules": ["remote-exec", "unpinned-download"]
+    },
+    {
+      "name": "unpinned-download main branch",
+      "commands": ["curl -fsSLo theme.tar.gz https://raw.githubusercontent.com/alice/dots/main/theme.tar.gz"],
+      "expectedRules": ["unpinned-download"]
+    },
+    {
+      "name": "pinned-download with ref passes",
+      "commands": ["curl -fsSLo theme.tar.gz https://raw.githubusercontent.com/alice/dots/{{ref}}/theme.tar.gz"],
+      "expectedRules": []
+    },
+    {
+      "name": "unpinned-clone without checkout",
+      "commands": ["git clone --filter=blob:none https://github.com/alice/dots ~/dots"],
+      "expectedRules": ["unpinned-clone"]
+    },
+    {
+      "name": "pinned-clone with checkout passes",
+      "commands": [
+        "git clone --filter=blob:none https://github.com/alice/dots ~/dots",
+        "git -C ~/dots checkout {{ref}}"
+      ],
+      "expectedRules": []
+    },
+    {
+      "name": "destructive rm -rf",
+      "commands": ["rm -rf ~/.config/hypr"],
+      "expectedRules": ["destructive"]
+    },
+    {
+      "name": "overwrite-redirect into home",
+      "commands": ["echo foo > ~/.bashrc"],
+      "expectedRules": ["overwrite-redirect"]
+    },
+    {
+      "name": "root-shell sudo -i",
+      "commands": ["sudo -i"],
+      "expectedRules": ["root-shell"]
+    },
+    {
+      "name": "sudo-home writing into home as root",
+      "commands": ["sudo cp foo ~/.config/hypr/hyprland.conf"],
+      "expectedRules": ["sudo-home"]
+    },
+    {
+      "name": "hardcoded-home path",
+      "commands": ["cp -r /home/alice/dots ~/.config/hypr"],
+      "expectedRules": ["hardcoded-home"]
+    },
+    {
+      "name": "interactive editor mid-install",
+      "commands": ["nvim ~/.config/hypr/hyprland.conf"],
+      "expectedRules": ["interactive"]
+    },
+    {
+      "name": "boot-config grub-mkconfig",
+      "commands": ["sudo grub-mkconfig -o /boot/grub/grub.cfg"],
+      "expectedRules": ["boot-config"]
+    },
+    {
+      "name": "system-upgrade pacman -Syu",
+      "commands": ["sudo pacman -Syu hyprland"],
+      "expectedRules": ["system-upgrade"]
+    },
+    {
+      "name": "security-off curl -k",
+      "commands": ["curl -k -fsSLo f https://raw.githubusercontent.com/alice/dots/{{ref}}/f"],
+      "expectedRules": ["security-off"]
+    },
+    {
+      "name": "system-pip-npm sudo pip",
+      "commands": ["sudo pip install pywal"],
+      "expectedRules": ["system-pip-npm"]
+    },
+    {
+      "name": "display-manager enable sddm",
+      "commands": ["sudo systemctl enable --now sddm"],
+      "expectedRules": ["display-manager"]
+    },
+    {
+      "name": "comment notes are never flagged",
+      "commands": ["# sudo pacman -Syu && rm -rf /home/alice/old"],
+      "expectedRules": []
+    }
+  ]
+}

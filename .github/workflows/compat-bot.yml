@@ -1,0 +1,71 @@
+name: Compatibility Detector Bot
+
+# Audits changed desktop configuration JSON files across Arch, Fedora, Ubuntu, Debian,
+# NixOS, and Void Linux using `zerotsoa registry compat-bot` and posts a sticky PR report.
+on:
+  pull_request:
+    branches:
+      - dev
+    paths:
+      - 'configs/**'
+      - 'registry/packages.json'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  compat-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli -> target
+
+      - name: Run Compatibility Detector Bot on changed configs
+        id: audit
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          mapfile -t changed < <(git diff --name-only --diff-filter=ACMR "origin/${BASE_REF}...HEAD" -- 'configs/**/*.json' 'configs/*/*.json')
+          if [ "${#changed[@]}" -eq 0 ]; then
+            echo "has_report=false" >> "$GITHUB_OUTPUT"
+            echo "No changed config files to audit."
+            exit 0
+          fi
+
+          cargo run --manifest-path cli/Cargo.toml --bin zerotsoa -- \
+            --no-anim registry compat-bot --markdown --only "${changed[@]}" > compat-report.md
+
+          cat compat-report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "has_report=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upsert sticky Compatibility Bot PR comment
+        if: steps.audit.outputs.has_report == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          existing_id=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.body | contains("<!-- zerotsoa-compat-bot -->")) | .id' \
+            | head -n 1 || true)
+
+          if [ -n "$existing_id" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${existing_id}" \
+              -F body=@compat-report.md >/dev/null \
+              || echo "::notice::Skipped PR comment update (read-only token on fork PR); see Job Summary."
+          else
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+              -F body=@compat-report.md >/dev/null \
+              || echo "::notice::Skipped PR comment post (read-only token on fork PR); see Job Summary."
+          fi
