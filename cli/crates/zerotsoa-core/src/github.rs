@@ -24,6 +24,8 @@ pub enum GithubError {
     NotAuthenticated,
     #[error("GitHub OAuth Device Flow requires ZEROTSOA_GITHUB_CLIENT_ID (or use `zerotsoa login --with-token`)")]
     MissingClientId,
+    #[error("offline or connection lost while contacting GitHub ({endpoint}): {message}\n  Hint: check your internet connection. Local validation (`zerotsoa publish --dry-run`) works offline.")]
+    Offline { endpoint: String, message: String },
     #[error("GitHub API error ({status}) on {endpoint}: {message}")]
     Api {
         status: u16,
@@ -213,8 +215,7 @@ impl GithubClient {
                 endpoint: endpoint.to_string(),
                 message: resp.into_string().unwrap_or_default(),
             }),
-            Err(e) => Err(GithubError::Api {
-                status: 0,
+            Err(e) => Err(GithubError::Offline {
                 endpoint: endpoint.to_string(),
                 message: e.to_string(),
             }),
@@ -235,8 +236,7 @@ impl GithubClient {
                 endpoint: endpoint.to_string(),
                 message: resp.into_string().unwrap_or_default(),
             }),
-            Err(e) => Err(GithubError::Api {
-                status: 0,
+            Err(e) => Err(GithubError::Offline {
                 endpoint: endpoint.to_string(),
                 message: e.to_string(),
             }),

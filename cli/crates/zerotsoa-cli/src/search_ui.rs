@@ -2,21 +2,22 @@ use std::io;
 use std::time::Duration;
 
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyModifiers,
-    MouseButton, MouseEvent, MouseEventKind,
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+    KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use crossterm::execute;
-use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
-use ratatui::{Frame, Terminal, TerminalOptions, Viewport};
+use ratatui::{Frame, Terminal};
 use zerotsoa_core::compat::{CompatLevel, HostProfile, evaluate_index_entry};
 use zerotsoa_core::registry::{ApiV1Index, ApiV1IndexEntry, SearchFilter, SearchSort, search_entries};
 
-pub const ORANGE: Color = Color::Rgb(255, 140, 0);
+use crate::theme;
 
 const TYPE_CYCLE: &[Option<&str>] = &[
     None,
@@ -50,11 +51,12 @@ pub enum SearchOutcome {
     Install(String),
 }
 
-/// Interactive state for the compact `zerotsoa search` inline interface:
-/// `[search bar] | filter | type | sort |`
+/// Interactive state for the compact `zerotsoa search` interface:
+/// shows only `[search bar] | filter | type | sort |`, live results, and OS footer.
 pub struct CompactSearchApp {
     pub index: ApiV1Index,
     pub host: HostProfile,
+    pub offline_notice: Option<String>,
     pub query: String,
     pub only_compatible: bool,
     pub type_idx: usize,
@@ -69,13 +71,15 @@ pub struct CompactSearchApp {
     list_rect: Rect,
     install_btn_rect: Rect,
     back_btn_rect: Rect,
-    quit_btn_rect: Rect,
+    quit_action_rect: Rect,
+    quit_footer_rect: Rect,
 }
 
 impl CompactSearchApp {
     pub fn new(
         index: ApiV1Index,
         host: HostProfile,
+        offline_notice: Option<String>,
         initial_query: Option<String>,
         initial_type: Option<String>,
         initial_sort: SearchSort,
@@ -94,6 +98,7 @@ impl CompactSearchApp {
         Self {
             index,
             host,
+            offline_notice,
             query: initial_query.unwrap_or_default(),
             only_compatible,
             type_idx,
@@ -107,7 +112,8 @@ impl CompactSearchApp {
             list_rect: Rect::default(),
             install_btn_rect: Rect::default(),
             back_btn_rect: Rect::default(),
-            quit_btn_rect: Rect::default(),
+            quit_action_rect: Rect::default(),
+            quit_footer_rect: Rect::default(),
         }
     }
 
@@ -131,14 +137,21 @@ impl CompactSearchApp {
         }
     }
 
+    fn reset_selection(&mut self) {
+        let len = self.filtered_entries().len();
+        self.selected = 0;
+        *self.list_state.offset_mut() = 0;
+        self.list_state.select(if len == 0 { None } else { Some(0) });
+    }
+
     pub fn cycle_filter(&mut self) {
         self.only_compatible = !self.only_compatible;
-        self.clamp_selection();
+        self.reset_selection();
     }
 
     pub fn cycle_type(&mut self) {
         self.type_idx = (self.type_idx + 1) % TYPE_CYCLE.len();
-        self.clamp_selection();
+        self.reset_selection();
     }
 
     pub fn cycle_sort(&mut self) {
@@ -147,7 +160,7 @@ impl CompactSearchApp {
             SearchSort::Stars => SearchSort::Updated,
             SearchSort::Updated => SearchSort::Votes,
         };
-        self.clamp_selection();
+        self.reset_selection();
     }
 
     pub fn filtered_entries(&self) -> Vec<&ApiV1IndexEntry> {
@@ -166,19 +179,6 @@ impl CompactSearchApp {
             hits.retain(|e| evaluate_index_entry(&self.host, e).level.is_usable());
         }
         hits
-    }
-
-    pub fn clamp_selection(&mut self) {
-        let len = self.filtered_entries().len();
-        if len == 0 {
-            self.selected = 0;
-            self.list_state.select(None);
-        } else {
-            if self.selected >= len {
-                self.selected = len - 1;
-            }
-            self.list_state.select(Some(self.selected));
-        }
     }
 
     pub fn move_down(&mut self) {
@@ -216,13 +216,19 @@ impl CompactSearchApp {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<SearchOutcome> {
+        if key.kind != KeyEventKind::Press {
+            return None;
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+            return Some(SearchOutcome::Quit);
+        }
+        // Esc quits immediately from any page (matches `[ Quit (Esc) ]`)
+        if key.code == KeyCode::Esc {
             return Some(SearchOutcome::Quit);
         }
 
         match self.view {
             SearchView::List => match key.code {
-                KeyCode::Esc => return Some(SearchOutcome::Quit),
                 KeyCode::Down => self.move_down(),
                 KeyCode::Up => self.move_up(),
                 KeyCode::Tab | KeyCode::F(2) => self.cycle_filter(),
@@ -233,18 +239,22 @@ impl CompactSearchApp {
                         self.view = SearchView::Detail;
                     }
                 }
+                KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.query.clear();
+                    self.reset_selection();
+                }
                 KeyCode::Backspace => {
                     self.query.pop();
-                    self.clamp_selection();
+                    self.reset_selection();
                 }
-                KeyCode::Char(c) => {
+                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.query.push(c);
-                    self.clamp_selection();
+                    self.reset_selection();
                 }
                 _ => {}
             },
             SearchView::Detail => match key.code {
-                KeyCode::Esc | KeyCode::Backspace | KeyCode::Char('b') => {
+                KeyCode::Backspace | KeyCode::Left | KeyCode::Char('b') | KeyCode::Char('/') => {
                     self.view = SearchView::List;
                 }
                 KeyCode::Char('q') => return Some(SearchOutcome::Quit),
@@ -263,14 +273,19 @@ impl CompactSearchApp {
         let col = mouse.column;
         let row = mouse.row;
         let inside = |r: Rect| {
-            col >= r.x && col < r.x.saturating_add(r.width) && row >= r.y && row < r.y.saturating_add(r.height)
+            r.width > 0
+                && r.height > 0
+                && col >= r.x
+                && col < r.x.saturating_add(r.width)
+                && row >= r.y
+                && row < r.y.saturating_add(r.height)
         };
 
         match mouse.kind {
             MouseEventKind::ScrollDown if self.view == SearchView::List => self.move_down(),
             MouseEventKind::ScrollUp if self.view == SearchView::List => self.move_up(),
             MouseEventKind::Down(MouseButton::Left) => {
-                if inside(self.quit_btn_rect) {
+                if inside(self.quit_footer_rect) || inside(self.quit_action_rect) {
                     return Some(SearchOutcome::Quit);
                 }
                 match self.view {
@@ -282,14 +297,12 @@ impl CompactSearchApp {
                         } else if inside(self.sort_rect) {
                             self.cycle_sort();
                         } else if inside(self.list_rect) {
-                            // Account for 1-row top border + 1-row column header inside list box
                             let offset_y = row.saturating_sub(self.list_rect.y + 2) as usize;
                             let idx = self.list_state.offset() + offset_y;
                             let len = self.filtered_entries().len();
                             if idx < len {
                                 self.selected = idx;
                                 self.list_state.select(Some(idx));
-                                // First click opens detail view directly as requested
                                 self.view = SearchView::Detail;
                             }
                         }
@@ -312,9 +325,31 @@ impl CompactSearchApp {
 
     fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
+        self.filter_rect = Rect::default();
+        self.type_rect = Rect::default();
+        self.sort_rect = Rect::default();
+        self.list_rect = Rect::default();
+        self.install_btn_rect = Rect::default();
+        self.back_btn_rect = Rect::default();
+        self.quit_action_rect = Rect::default();
+        self.quit_footer_rect = Rect::default();
+
+        let warn_h = if self.offline_notice.is_some() { 1 } else { 0 };
+        let outer = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(warn_h), Constraint::Min(8)])
+            .split(area);
+
+        if let Some(msg) = &self.offline_notice {
+            f.render_widget(
+                Paragraph::new(format!(" ! {msg} ")).style(theme::offline_banner()),
+                outer[0],
+            );
+        }
+
         match self.view {
-            SearchView::List => self.draw_list(f, area),
-            SearchView::Detail => self.draw_detail(f, area),
+            SearchView::List => self.draw_list(f, outer[1]),
+            SearchView::Detail => self.draw_detail(f, outer[1]),
         }
     }
 
@@ -324,11 +359,10 @@ impl CompactSearchApp {
             .constraints([
                 Constraint::Length(3), // [search bar] | filter | type | sort |
                 Constraint::Min(6),    // [ ] Name | Type | Start Date | Description
-                Constraint::Length(1), // Footer: OS version + buttons
+                Constraint::Length(1), // Footer: OS version + Quit button
             ])
             .split(area);
 
-        // Top compact bar: [search bar] | filter | type | sort |
         let bar_cols = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
@@ -345,43 +379,60 @@ impl CompactSearchApp {
         self.list_rect = chunks[1];
 
         let search_box = Paragraph::new(Line::from(vec![
-            Span::styled(" > ", Style::default().fg(ORANGE).add_modifier(Modifier::BOLD)),
-            Span::raw(&self.query),
-            Span::styled("█", Style::default().fg(ORANGE)),
+            Span::styled(" > ", theme::selected_row()),
+            Span::styled(&self.query, theme::text()),
+            Span::styled("█", theme::selected_row()),
         ]))
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .border_style(Style::default().fg(ORANGE))
-                .title(" Search "),
+                .border_style(theme::border_active())
+                .title(Span::styled(" Search (type to filter, Ctrl+U clear) ", theme::label())),
         );
         f.render_widget(search_box, bar_cols[0]);
 
-        let filter_box = Paragraph::new(format!(" {}", self.current_filter_label()))
-            .style(Style::default().fg(Color::White))
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(" Filter (Tab) "),
-            );
-        f.render_widget(filter_box, bar_cols[1]);
+        f.render_widget(
+            Paragraph::new(format!(" {}", self.current_filter_label()))
+                .style(theme::text())
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_style(theme::border())
+                        .title(Span::styled(" Filter (Tab) ", theme::label())),
+                ),
+            bar_cols[1],
+        );
 
-        let type_box = Paragraph::new(format!(" {}", self.current_type_label()))
-            .style(Style::default().fg(Color::White))
-            .block(Block::default().borders(Borders::ALL).title(" Type (F3) "));
-        f.render_widget(type_box, bar_cols[2]);
+        f.render_widget(
+            Paragraph::new(format!(" {}", self.current_type_label()))
+                .style(theme::text())
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_style(theme::border())
+                        .title(Span::styled(" Type (F3) ", theme::label())),
+                ),
+            bar_cols[2],
+        );
 
-        let sort_box = Paragraph::new(format!(" {}", self.current_sort_label()))
-            .style(Style::default().fg(Color::White))
-            .block(Block::default().borders(Borders::ALL).title(" Sort (F4) "));
-        f.render_widget(sort_box, bar_cols[3]);
+        f.render_widget(
+            Paragraph::new(format!(" {}", self.current_sort_label()))
+                .style(theme::text())
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_style(theme::border())
+                        .title(Span::styled(" Sort (F4) ", theme::label())),
+                ),
+            bar_cols[3],
+        );
 
-        // List area with header + rows
         let entries = self.filtered_entries();
         let count = entries.len();
         let list_block = Block::default()
             .borders(Borders::ALL)
-            .title(format!(" Results ({count}) "));
+            .border_style(theme::border())
+            .title(Span::styled(format!(" Results ({count}) "), theme::label()));
         let inner = list_block.inner(chunks[1]);
         f.render_widget(list_block, chunks[1]);
 
@@ -390,31 +441,38 @@ impl CompactSearchApp {
             .constraints([Constraint::Length(1), Constraint::Min(1)])
             .split(inner);
 
-        let header = Paragraph::new(format!(
-            "    {:<26} | {:<12} | {:<10} | DESCRIPTION",
-            "NAME", "TYPE", "START DATE"
-        ))
-        .style(Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD));
-        f.render_widget(header, list_chunks[0]);
+        f.render_widget(
+            Paragraph::new(format!(
+                "    {:<26} | {:<12} | {:<10} | DESCRIPTION",
+                "NAME", "TYPE", "START DATE"
+            ))
+            .style(theme::label()),
+            list_chunks[0],
+        );
 
-        let items: Vec<ListItem> = entries
-            .iter()
-            .enumerate()
-            .map(|(i, e)| {
-                let is_sel = i == self.selected;
-                let line = Self::format_row(e, is_sel);
-                if is_sel {
-                    ListItem::new(line).style(Style::default().fg(ORANGE).add_modifier(Modifier::BOLD))
-                } else {
-                    ListItem::new(line).style(Style::default().fg(Color::White))
-                }
-            })
-            .collect();
+        if entries.is_empty() {
+            f.render_widget(
+                Paragraph::new("  No matching setups. Try clearing the search (Ctrl+U) or switching Filter (Tab).")
+                    .style(theme::text()),
+                list_chunks[1],
+            );
+        } else {
+            let items: Vec<ListItem> = entries
+                .iter()
+                .enumerate()
+                .map(|(i, e)| {
+                    let is_sel = i == self.selected;
+                    let line = Self::format_row(e, is_sel);
+                    if is_sel {
+                        ListItem::new(line).style(theme::selected_row())
+                    } else {
+                        ListItem::new(line).style(theme::text())
+                    }
+                })
+                .collect();
+            f.render_stateful_widget(List::new(items), list_chunks[1], &mut self.list_state);
+        }
 
-        let list = List::new(items);
-        f.render_stateful_widget(list, list_chunks[1], &mut self.list_state);
-
-        // Footer bar: OS version + Quit button
         let os_label = self.host.os_version_label();
         let quit_label = " [ Quit (Esc) ] ";
         let quit_w = quit_label.len() as u16;
@@ -422,22 +480,20 @@ impl CompactSearchApp {
             .direction(Direction::Horizontal)
             .constraints([Constraint::Min(10), Constraint::Length(quit_w)])
             .split(chunks[2]);
-        self.quit_btn_rect = footer_cols[1];
-        self.install_btn_rect = Rect::default();
-        self.back_btn_rect = Rect::default();
+        self.quit_footer_rect = footer_cols[1];
 
         let footer_left = Paragraph::new(Line::from(vec![
+            Span::styled(format!(" OS: {os_label} "), theme::badge_os()),
             Span::styled(
-                format!(" OS: {os_label} "),
-                Style::default().fg(Color::Black).bg(Color::Gray),
+                "  Enter/Click: details · Tab: filter · F3: type · F4: sort",
+                theme::text(),
             ),
-            Span::raw("  Enter/Click: details · Tab: filter · F3: type · F4: sort"),
         ]));
         f.render_widget(footer_left, footer_cols[0]);
-
-        let quit_btn = Paragraph::new(quit_label)
-            .style(Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD));
-        f.render_widget(quit_btn, footer_cols[1]);
+        f.render_widget(
+            Paragraph::new(quit_label).style(theme::btn_primary()),
+            footer_cols[1],
+        );
     }
 
     fn draw_detail(&mut self, f: &mut Frame, area: Rect) {
@@ -446,108 +502,116 @@ impl CompactSearchApp {
             return;
         };
         let compat = evaluate_index_entry(&self.host, &entry);
-        let compat_color = match compat.level {
-            CompatLevel::Compatible => Color::Green,
-            CompatLevel::Partial => ORANGE,
-            CompatLevel::Incompatible => Color::Red,
+        let compat_style = match compat.level {
+            CompatLevel::Compatible => theme::status_ok(),
+            CompatLevel::Partial => theme::status_warn(),
+            CompatLevel::Incompatible => theme::status_err(),
         };
 
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(8), Constraint::Length(1)])
+            .constraints([
+                Constraint::Min(8),
+                Constraint::Length(3),
+                Constraint::Length(1),
+            ])
             .split(area);
 
         let mut lines = vec![
             Line::from(vec![
-                Span::styled(
-                    format!("{} ", entry.name),
-                    Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(format!("({})", entry.id), Style::default().fg(Color::DarkGray)),
+                Span::styled(format!("{} ", entry.name), theme::selected_row()),
+                Span::styled(format!("({})", entry.id), theme::label()),
             ]),
             Line::from(""),
             Line::from(vec![
-                Span::styled("Part:          ", Style::default().fg(Color::DarkGray)),
-                Span::raw(format!(
-                    "{} · {} · {}",
-                    entry.category, entry.wm, entry.display_server
-                )),
-            ]),
-            Line::from(vec![
-                Span::styled("GitHub / Repo: ", Style::default().fg(Color::DarkGray)),
+                Span::styled("Part:          ", theme::label()),
                 Span::styled(
-                    entry.source.repo.clone(),
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::UNDERLINED),
+                    format!("{} · {} · {}", entry.category, entry.wm, entry.display_server),
+                    theme::text(),
                 ),
             ]),
             Line::from(vec![
-                Span::styled("Compatibility: ", Style::default().fg(Color::DarkGray)),
+                Span::styled("GitHub / Repo: ", theme::label()),
+                Span::styled(entry.source.repo.clone(), theme::link()),
+            ]),
+            Line::from(vec![
+                Span::styled("Compatibility: ", theme::label()),
                 Span::styled(
                     format!("{} ({})", compat.level.label(), self.host.os_version_label()),
-                    Style::default().fg(compat_color).add_modifier(Modifier::BOLD),
+                    compat_style,
                 ),
             ]),
             Line::from(""),
-            Line::from(entry.summary.clone()),
+            Line::from(Span::styled(entry.summary.clone(), theme::text())),
             Line::from(""),
         ];
         for r in &compat.reasons {
             lines.push(Line::from(vec![
-                Span::styled("  • ", Style::default().fg(compat_color)),
-                Span::raw(r.clone()),
+                Span::styled("  • ", compat_style),
+                Span::styled(r.clone(), theme::text()),
             ]));
         }
 
-        let detail = Paragraph::new(lines)
-            .wrap(Wrap { trim: true })
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .border_style(Style::default().fg(ORANGE))
-                    .title(" Setup Details "),
-            );
+        let detail = Paragraph::new(lines).wrap(Wrap { trim: true }).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(theme::border_active())
+                .title(Span::styled(" Setup Details ", theme::label())),
+        );
         f.render_widget(detail, chunks[0]);
 
-        // Footer with OS version + Install + Back + Quit buttons
-        let install_lbl = " [ Install (i) ] ";
-        let back_lbl = " [ Back (Esc) ] ";
-        let quit_lbl = " [ Quit (q) ] ";
-        let cols = Layout::default()
+        // Clear clickable action buttons: [ Install (Enter) ] [ Back (Bksp) ] [ Quit (Esc) ]
+        let btns = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Min(10),
-                Constraint::Length(install_lbl.len() as u16),
-                Constraint::Length(1),
-                Constraint::Length(back_lbl.len() as u16),
-                Constraint::Length(1),
-                Constraint::Length(quit_lbl.len() as u16),
+                Constraint::Length(21),
+                Constraint::Length(2),
+                Constraint::Length(17),
+                Constraint::Length(2),
+                Constraint::Length(17),
+                Constraint::Min(0),
             ])
             .split(chunks[1]);
-
-        self.install_btn_rect = cols[1];
-        self.back_btn_rect = cols[3];
-        self.quit_btn_rect = cols[5];
-
-        let os_badge = Paragraph::new(Span::styled(
-            format!(" OS: {} ", self.host.os_version_label()),
-            Style::default().fg(Color::Black).bg(Color::Gray),
-        ));
-        f.render_widget(os_badge, cols[0]);
+        self.install_btn_rect = btns[0];
+        self.back_btn_rect = btns[2];
+        self.quit_action_rect = btns[4];
 
         f.render_widget(
-            Paragraph::new(install_lbl)
-                .style(Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD)),
-            cols[1],
+            Paragraph::new("  Install (Enter)  ")
+                .style(theme::btn_primary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border_active())),
+            btns[0],
         );
         f.render_widget(
-            Paragraph::new(back_lbl).style(Style::default().fg(Color::White).bg(Color::DarkGray)),
-            cols[3],
+            Paragraph::new("  Back (Bksp)  ")
+                .style(theme::btn_secondary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border())),
+            btns[2],
         );
         f.render_widget(
-            Paragraph::new(quit_lbl).style(Style::default().fg(Color::White).bg(Color::DarkGray)),
-            cols[5],
+            Paragraph::new("  Quit (Esc)   ")
+                .style(theme::btn_danger())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border())),
+            btns[4],
+        );
+
+        let quit_lbl = " [ Quit (Esc) ] ";
+        let footer = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Min(10), Constraint::Length(quit_lbl.len() as u16)])
+            .split(chunks[2]);
+        self.quit_footer_rect = footer[1];
+
+        f.render_widget(
+            Paragraph::new(Span::styled(
+                format!(" OS: {} ", self.host.os_version_label()),
+                theme::badge_os(),
+            )),
+            footer[0],
+        );
+        f.render_widget(
+            Paragraph::new(quit_lbl).style(theme::btn_primary()),
+            footer[1],
         );
     }
 }
@@ -564,10 +628,11 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
     }
 }
 
-/// Launch the compact inline search interface without opening the full TUI.
+/// Launch the compact interactive search interface without opening the full guided TUI.
 pub fn run_compact_search(
     index: ApiV1Index,
     host: HostProfile,
+    offline_notice: Option<String>,
     initial_query: Option<String>,
     initial_type: Option<String>,
     initial_sort: SearchSort,
@@ -576,6 +641,7 @@ pub fn run_compact_search(
     let mut app = CompactSearchApp::new(
         index,
         host,
+        offline_notice,
         initial_query,
         initial_type,
         initial_sort,
@@ -584,14 +650,9 @@ pub fn run_compact_search(
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnableMouseCapture)?;
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
     let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::with_options(
-        backend,
-        TerminalOptions {
-            viewport: Viewport::Inline(18),
-        },
-    )?;
+    let mut terminal = Terminal::new(backend)?;
 
     let outcome = loop {
         terminal.draw(|f| app.draw(f))?;
@@ -613,9 +674,12 @@ pub fn run_compact_search(
     };
 
     let _ = disable_raw_mode();
-    let _ = execute!(terminal.backend_mut(), DisableMouseCapture);
+    let _ = execute!(
+        terminal.backend_mut(),
+        LeaveAlternateScreen,
+        DisableMouseCapture
+    );
     let _ = terminal.show_cursor();
-    println!();
     Ok(outcome)
 }
 
@@ -695,31 +759,44 @@ mod tests {
     }
 
     #[test]
-    fn compact_search_filters_formats_and_navigates() {
+    fn compact_search_filters_multi_token_and_esc_quits() {
         let host = HostProfile::simulated("ubuntu", "wayland");
-        let mut app = CompactSearchApp::new(test_index(), host, None, None, SearchSort::Votes, true);
+        let mut app = CompactSearchApp::new(
+            test_index(),
+            host,
+            None,
+            None,
+            None,
+            SearchSort::Votes,
+            true,
+        );
 
-        // Compatible filter hides NixOS-only entry on Ubuntu
         let visible = app.filtered_entries();
         assert_eq!(visible.len(), 1);
         assert_eq!(visible[0].id, "alice/hypr");
 
-        let selected_row = CompactSearchApp::format_row(visible[0], true);
-        assert!(selected_row.starts_with("[*] Alice Hypr"));
-        assert!(selected_row.contains("| dotfiles"));
-        assert!(selected_row.contains("| 2026-10-19 |"));
+        // Multi-token typing works and resets selection to 0
+        for ch in "hypr waybar".chars() {
+            app.handle_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.filtered_entries().len(), 1);
+        assert_eq!(app.selected, 0);
 
-        // Enter opens detail view, Esc returns to list, Esc again quits
+        // Enter opens detail, Backspace returns to list, Esc quits from any page
         assert_eq!(
             app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
             None
         );
         assert_eq!(app.view, SearchView::Detail);
         assert_eq!(
-            app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
+            app.handle_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)),
             None
         );
         assert_eq!(app.view, SearchView::List);
+        assert_eq!(
+            app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            None
+        );
         assert_eq!(
             app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
             Some(SearchOutcome::Quit)

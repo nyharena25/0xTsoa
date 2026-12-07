@@ -11,16 +11,16 @@ use thiserror::Error;
 use crate::deploy::atomic_write_bytes;
 use crate::packages::PackageMap;
 use crate::paths::ZeroTsoaPaths;
-use crate::schema::{ConfigData, validate_config};
+use crate::schema::{ConfigData, id_from_path, validate_config};
 
 const MAX_API_BYTES: u64 = 16 * 1024 * 1024;
 const USER_AGENT: &str = concat!("zerotsoa/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Debug, Error)]
 pub enum RegistryError {
-    #[error("network request to '{url}' failed: {message}")]
+    #[error("offline or connection lost while contacting '{url}': {message}\n  Hint: check your internet connection. Local commands (installed, status, diff, rollback, uninstall, validate) and cached data remain available.")]
     Http { url: String, message: String },
-    #[error("offline mode enabled and no cached file exists at {0}")]
+    #[error("offline mode active and no local cache exists at {0}.\n  Hint: connect to the internet once to populate the local cache, or pass `--registry file://<path-to-dist>`.")]
     OfflineCacheMiss(PathBuf),
     #[error("checksum mismatch for '{path}': expected {expected}, got {actual}")]
     ChecksumMismatch {
@@ -36,6 +36,13 @@ pub enum RegistryError {
     Io(#[from] std::io::Error),
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
+}
+
+/// Index paired with an optional offline/fallback notice when the live registry was unreachable.
+#[derive(Debug, Clone)]
+pub struct LoadedIndex {
+    pub index: ApiV1Index,
+    pub offline_notice: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,16 +171,20 @@ pub fn search_entries<'a>(
             }
             if let Some(q) = &q {
                 let hay = format!(
-                    "{} {} {} {} {} {}",
+                    "{} {} {} {} {} {} {} {} {} {}",
                     e.id,
                     e.name,
+                    e.author.name,
+                    e.author.github,
                     e.summary,
+                    e.category,
                     e.wm,
                     e.theme_style,
+                    e.distros.join(" "),
                     e.tags.join(" ")
                 )
                 .to_ascii_lowercase();
-                if !hay.contains(q) {
+                if !q.split_whitespace().all(|tok| hay.contains(tok)) {
                     return false;
                 }
             }
@@ -306,6 +317,77 @@ impl RegistryClient {
         Ok(serde_json::from_slice(&bytes)?)
     }
 
+    /// Fetch the registry index with graceful offline fallback:
+    /// 1. Live registry (or `file://` path)
+    /// 2. Cached `~/.cache/0xtsoa/api-v1-index.json`
+    /// 3. Local `./dist/api/v1/index.json` or `./configs/*/*.json` if running inside a local repo
+    ///
+    /// Always returns a clear `offline_notice` whenever live connectivity failed.
+    pub fn fetch_index_resilient(&self, offline: bool) -> Result<LoadedIndex, RegistryError> {
+        match self.fetch_index(offline) {
+            Ok(index) => {
+                let notice = if offline && self.local_root().is_none() {
+                    Some("Offline mode — using local cached registry. Online downloads require internet.".to_string())
+                } else {
+                    None
+                };
+                Ok(LoadedIndex {
+                    index,
+                    offline_notice: notice,
+                })
+            }
+            Err(primary_err) => {
+                // Fallback 1: stale local cache
+                let cache_file = self.cache_dir.join("api-v1-index.json");
+                if !offline && cache_file.exists() {
+                    if let Ok(bytes) = fs::read(&cache_file) {
+                        if let Ok(index) = serde_json::from_slice::<ApiV1Index>(&bytes) {
+                            return Ok(LoadedIndex {
+                                index,
+                                offline_notice: Some(format!(
+                                    "Offline / connection lost ({}) — using local cache. Local browsing & uninstall still work.",
+                                    short_err(&primary_err)
+                                )),
+                            });
+                        }
+                    }
+                }
+                // Fallback 2: local repo `dist/api/v1/index.json`
+                let local_dist = PathBuf::from("dist/api/v1/index.json");
+                if local_dist.is_file() {
+                    if let Ok(bytes) = fs::read(&local_dist) {
+                        if let Ok(index) = serde_json::from_slice::<ApiV1Index>(&bytes) {
+                            return Ok(LoadedIndex {
+                                index,
+                                offline_notice: Some(format!(
+                                    "Offline / remote registry unreachable ({}) — using local ./dist registry.",
+                                    short_err(&primary_err)
+                                )),
+                            });
+                        }
+                    }
+                }
+                // Fallback 3: build index directly from local `./configs/*/*.json`
+                let local_configs = PathBuf::from("configs");
+                if local_configs.is_dir() {
+                    if let Ok(index) = build_index_from_local_configs(&local_configs) {
+                        if !index.entries.is_empty() {
+                            let count = index.count;
+                            return Ok(LoadedIndex {
+                                index,
+                                offline_notice: Some(format!(
+                                    "Offline / remote registry unreachable ({}) — loaded {count} local configs from ./configs/.",
+                                    short_err(&primary_err),
+                                )),
+                            });
+                        }
+                    }
+                }
+                Err(primary_err)
+            }
+        }
+    }
+
     pub fn fetch_manifest(&self, offline: bool) -> Result<ManifestMap, RegistryError> {
         let bytes = self.fetch_bytes_cached(
             "/api/v1/manifest.sha256",
@@ -326,7 +408,8 @@ impl RegistryClient {
     }
 
     /// Fetch `/configs/<author>/<slug>/config.json`, verify its SHA-256 digest when provided,
-    /// and validate schema invariants before returning.
+    /// and validate schema invariants before returning. Falls back to local cache / local `configs/`
+    /// when offline.
     pub fn fetch_config_verified(
         &self,
         id: &str,
@@ -335,7 +418,26 @@ impl RegistryClient {
     ) -> Result<ConfigData, RegistryError> {
         let rel = format!("/configs/{id}/config.json");
         let cache_key = format!("configs/{}.json", id.replace('/', "__"));
-        let bytes = self.fetch_bytes_cached(&rel, Some(&cache_key), offline)?;
+        let bytes = match self.fetch_bytes_cached(&rel, Some(&cache_key), offline) {
+            Ok(b) => b,
+            Err(err) => {
+                // Local fallbacks when offline / connection lost
+                let cached = self.cache_dir.join(&cache_key);
+                if cached.is_file() {
+                    fs::read(cached)?
+                } else {
+                    let local_dist = PathBuf::from("dist").join(rel.trim_start_matches('/'));
+                    let local_cfg = PathBuf::from("configs").join(format!("{id}.json"));
+                    if local_dist.is_file() {
+                        fs::read(local_dist)?
+                    } else if local_cfg.is_file() {
+                        fs::read(local_cfg)?
+                    } else {
+                        return Err(err);
+                    }
+                }
+            }
+        };
 
         if let Some(expected) = expected_sha256 {
             let actual = sha256_hex(&bytes);
@@ -364,6 +466,81 @@ impl RegistryClient {
 /// Helper to locate a local `dist/` directory for file-based registry tests.
 pub fn file_registry_url(dir: &Path) -> String {
     format!("file://{}", dir.display())
+}
+
+fn short_err(err: &RegistryError) -> String {
+    match err {
+        RegistryError::Http { message, .. } => {
+            message.lines().next().unwrap_or("connection lost").chars().take(72).collect()
+        }
+        RegistryError::NotFound(_) => "endpoint unavailable".to_string(),
+        RegistryError::OfflineCacheMiss(_) => "offline".to_string(),
+        other => other.to_string().lines().next().unwrap_or("error").chars().take(72).collect(),
+    }
+}
+
+/// Build an offline `ApiV1Index` directly from a local `configs/<author>/<slug>.json` directory.
+pub fn build_index_from_local_configs(configs_dir: &Path) -> Result<ApiV1Index, RegistryError> {
+    let mut entries = Vec::new();
+    for entry in walkdir::WalkDir::new(configs_dir)
+        .min_depth(2)
+        .max_depth(2)
+        .into_iter()
+        .filter_map(Result::ok)
+    {
+        if !entry.file_type().is_file()
+            || entry.path().extension().and_then(|e| e.to_str()) != Some("json")
+        {
+            continue;
+        }
+        let Some(parsed_id) = id_from_path(entry.path()) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(entry.path()) else {
+            continue;
+        };
+        let Ok(data) = serde_json::from_slice::<ConfigData>(&bytes) else {
+            continue;
+        };
+        let sha = sha256_hex(&bytes);
+        entries.push(ApiV1IndexEntry {
+            id: parsed_id.id.clone(),
+            name: data.name,
+            author: ApiV1Author {
+                name: data.author.name,
+                github: data.author.github,
+                verified: data.author.verified.is_some(),
+            },
+            summary: data.summary,
+            license: data.license,
+            category: data.category,
+            wm: data.wm,
+            distros: data.distros,
+            theme_style: data.theme_style,
+            display_server: data.display_server,
+            tags: data.tags,
+            source: ApiV1Source {
+                repo: data.source.repo,
+                git_ref: data.source.git_ref,
+            },
+            version: data.version,
+            updated_at: data.updated_at,
+            tier: if data.deploy.is_some() { Some(1) } else { Some(2) },
+            difficulty: None,
+            install_reviewed: data.review.is_some_and(|r| r.install_reviewed),
+            votes: 0,
+            stars: 0,
+            config_path: format!("/configs/{}/config.json", parsed_id.id),
+            config_sha256: sha,
+        });
+    }
+    entries.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(ApiV1Index {
+        api_version: 1,
+        registry: "local://configs".to_string(),
+        count: entries.len(),
+        entries,
+    })
 }
 
 #[cfg(test)]

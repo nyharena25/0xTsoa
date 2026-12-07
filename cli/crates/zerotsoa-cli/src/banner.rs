@@ -188,9 +188,9 @@ fn draw_frame(
                     CharVis::FlickerOrange | CharVis::GlitchOrange => {
                         Color::Rgb { r: 255, g: 140, b: 0 }
                     }
-                    CharVis::Mid => Color::Grey,
-                    CharVis::Solid => Color::White,
-                    CharVis::GlitchCyan => Color::Cyan,
+                    CharVis::Mid => Color::Rgb { r: 148, g: 163, b: 184 },
+                    CharVis::Solid => Color::Reset,
+                    CharVis::GlitchCyan => Color::Rgb { r: 14, g: 165, b: 233 },
                 };
                 queue!(out, SetForegroundColor(color))?;
             }

@@ -1,5 +1,6 @@
 mod banner;
 mod search_ui;
+mod theme;
 mod tui;
 
 use std::collections::HashMap;
@@ -105,7 +106,8 @@ enum Commands {
 
     /// Search indexed desktop configurations (opens compact interactive search bar in TTY)
     Search {
-        query: Option<String>,
+        #[arg(num_args = 0..)]
+        query: Vec<String>,
         #[arg(long)]
         wm: Option<String>,
         #[arg(long)]
@@ -629,13 +631,21 @@ fn run_search(
         return Ok(ExitCode::FAILURE);
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(offline)?;
+    let loaded = match client.fetch_index_resilient(offline) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    let index = loaded.index;
 
     if !plain && !json_out && io::stdout().is_terminal() {
         let host = detect_host_profile();
         let outcome = search_ui::run_compact_search(
             index,
             host,
+            loaded.offline_notice,
             filter.query,
             filter.category,
             filter.sort,
@@ -656,6 +666,12 @@ fn run_search(
                 false,
             ),
         };
+    }
+
+    if let Some(notice) = &loaded.offline_notice {
+        if !json_out {
+            eprintln!("! {notice}");
+        }
     }
 
     let hits = search_entries(&index, &filter);
@@ -702,7 +718,19 @@ fn run_info(
         return Ok(ExitCode::FAILURE);
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(offline)?;
+    let loaded = match client.fetch_index_resilient(offline) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    if let Some(notice) = &loaded.offline_notice {
+        if !json_out {
+            eprintln!("! {notice}");
+        }
+    }
+    let index = loaded.index;
     let Some(meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(id)) else {
         eprintln!("Configuration '{id}' not found in registry.");
         return Ok(ExitCode::FAILURE);
@@ -795,7 +823,19 @@ fn run_install(
     };
 
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(offline)?;
+    let loaded = match client.fetch_index_resilient(offline) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    if let Some(notice) = &loaded.offline_notice {
+        if !json_out {
+            eprintln!("! {notice}");
+        }
+    }
+    let index = loaded.index;
     let Some(meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(id)) else {
         eprintln!("Configuration '{id}' not found in registry.");
         return Ok(ExitCode::FAILURE);
@@ -869,7 +909,13 @@ fn run_install(
             }
             return Ok(ExitCode::SUCCESS);
         } else {
-            fetch_and_extract_source(&paths, &meta.id, &cfg.source)?
+            match fetch_and_extract_source(&paths, &meta.id, &cfg.source) {
+                Ok(root) => root,
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    return Ok(ExitCode::FAILURE);
+                }
+            }
         };
 
         let expanded = expand_deploy_mappings(&resolved_root, &deploy.mappings)?;
@@ -1327,7 +1373,19 @@ fn run_update(
     };
 
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(false)?;
+    let loaded = match client.fetch_index_resilient(false) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    if let Some(notice) = &loaded.offline_notice {
+        if !json_out {
+            eprintln!("! {notice}");
+        }
+    }
+    let index = loaded.index;
 
     for id in ids {
         let locked = &lock.entries[&id];
@@ -1383,7 +1441,19 @@ fn run_switch(
         return Ok(ExitCode::FAILURE);
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(false)?;
+    let loaded = match client.fetch_index_resilient(false) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    if let Some(notice) = &loaded.offline_notice {
+        if !json_out {
+            eprintln!("! {notice}");
+        }
+    }
+    let index = loaded.index;
     let Some(target_meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(target_id)) else {
         eprintln!("Configuration '{target_id}' not found in registry.");
         return Ok(ExitCode::FAILURE);
@@ -1756,7 +1826,19 @@ fn run_filter(
     };
     let host = detect_host_profile();
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(offline)?;
+    let loaded = match client.fetch_index_resilient(offline) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    if let Some(notice) = &loaded.offline_notice {
+        if !json_out {
+            eprintln!("! {notice}");
+        }
+    }
+    let index = loaded.index;
     let mut hits = search_entries(&index, &filter);
     if only_compatible {
         hits.retain(|e| evaluate_index_entry(&host, e).level.is_usable());
@@ -1897,7 +1979,19 @@ fn run_compat(
         None => detect_host_profile(),
     };
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(offline)?;
+    let loaded = match client.fetch_index_resilient(offline) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    if let Some(notice) = &loaded.offline_notice {
+        if !json_out {
+            eprintln!("! {notice}");
+        }
+    }
+    let index = loaded.index;
     let pkg_map = client.fetch_packages(offline).ok();
 
     if let Some(target) = id {
@@ -2013,10 +2107,23 @@ fn run_ui(registry_url: &str, show_all: bool, offline: bool) -> Result<ExitCode>
     };
     let host = detect_host_profile();
     let client = RegistryClient::new(registry_url, &paths);
-    let index = client.fetch_index(offline)?;
+    let loaded = match client.fetch_index_resilient(offline) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return Ok(ExitCode::FAILURE);
+        }
+    };
     let lock = Lockfile::load(&paths)?;
 
-    match tui::run_guided_tui(index, host, paths, lock, !show_all)? {
+    match tui::run_guided_tui(
+        loaded.index,
+        host,
+        paths,
+        lock,
+        loaded.offline_notice,
+        !show_all,
+    )? {
         tui::TuiAction::Quit => Ok(ExitCode::SUCCESS),
         tui::TuiAction::Install { id, dry_run, link } => run_install(
             registry_url,
@@ -2076,21 +2183,24 @@ fn main() -> Result<ExitCode> {
             all,
             plain,
             offline,
-        } => run_search(
-            &cli.registry,
-            SearchFilter {
-                query,
-                wm,
-                distro,
-                style,
-                category,
-                sort: sort.into(),
-            },
-            all,
-            plain,
-            offline,
-            cli.json,
-        ),
+        } => {
+            let joined = query.join(" ").trim().to_string();
+            run_search(
+                &cli.registry,
+                SearchFilter {
+                    query: (!joined.is_empty()).then_some(joined),
+                    wm,
+                    distro,
+                    style,
+                    category,
+                    sort: sort.into(),
+                },
+                all,
+                plain,
+                offline,
+                cli.json,
+            )
+        }
 
         Commands::Info {
             id,

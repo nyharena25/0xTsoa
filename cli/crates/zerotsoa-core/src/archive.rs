@@ -26,8 +26,10 @@ pub enum ArchiveError {
     DisallowedEntryType(String),
     #[error("symlink '{path}' target '{target}' escapes extraction root")]
     SymlinkEscape { path: String, target: String },
-    #[error("download failed for '{url}': {message}")]
+    #[error("offline or connection lost while downloading '{url}': {message}\n  Hint: check your internet connection and retry. Already-downloaded setups and local rollback/uninstall remain available.")]
     Download { url: String, message: String },
+    #[error("connection interrupted during download of '{url}': {message}\n  Hint: partial data was discarded safely; reconnect and rerun `zerotsoa install`.")]
+    DownloadInterrupted { url: String, message: String },
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -243,7 +245,11 @@ pub fn fetch_and_extract_source(
     let mut bytes = Vec::new();
     resp.into_reader()
         .take(MAX_TARBALL_BYTES)
-        .read_to_end(&mut bytes)?;
+        .read_to_end(&mut bytes)
+        .map_err(|e| ArchiveError::DownloadInterrupted {
+            url: url.clone(),
+            message: e.to_string(),
+        })?;
 
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;

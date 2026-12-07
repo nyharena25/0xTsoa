@@ -2,27 +2,26 @@ use std::io;
 use std::time::Duration;
 
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyModifiers,
-    MouseButton, MouseEvent, MouseEventKind,
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+    KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
+use ratatui::Frame;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
-use ratatui::Frame;
 use zerotsoa_core::compat::{CompatLevel, HostProfile, evaluate_index_entry};
 use zerotsoa_core::lockfile::{DriftState, Lockfile, check_entry_drift};
 use zerotsoa_core::paths::ZeroTsoaPaths;
 use zerotsoa_core::registry::{ApiV1Index, ApiV1IndexEntry, SearchFilter, SearchSort, search_entries};
 
 use crate::banner;
-use crate::search_ui::ORANGE;
+use crate::theme;
 
 const TYPE_CYCLE: &[Option<&str>] = &[
     None,
@@ -70,6 +69,7 @@ pub struct GuidedTuiApp {
     pub host: HostProfile,
     pub paths: ZeroTsoaPaths,
     pub lock: Lockfile,
+    pub offline_notice: Option<String>,
     pub page: TuiPage,
     pub query: String,
     pub only_compatible: bool,
@@ -91,7 +91,8 @@ pub struct GuidedTuiApp {
     btn_compat: Rect,
     btn_primary: Rect,
     btn_secondary: Rect,
-    btn_quit: Rect,
+    btn_quit_action: Rect,
+    btn_quit_footer: Rect,
 }
 
 impl GuidedTuiApp {
@@ -100,6 +101,7 @@ impl GuidedTuiApp {
         host: HostProfile,
         paths: ZeroTsoaPaths,
         lock: Lockfile,
+        offline_notice: Option<String>,
         only_compatible: bool,
     ) -> Self {
         let mut list_state = ListState::default();
@@ -113,6 +115,7 @@ impl GuidedTuiApp {
             host,
             paths,
             lock,
+            offline_notice,
             page: TuiPage::Discover,
             query: String::new(),
             only_compatible,
@@ -133,7 +136,8 @@ impl GuidedTuiApp {
             btn_compat: Rect::default(),
             btn_primary: Rect::default(),
             btn_secondary: Rect::default(),
-            btn_quit: Rect::default(),
+            btn_quit_action: Rect::default(),
+            btn_quit_footer: Rect::default(),
         }
     }
 
@@ -183,17 +187,11 @@ impl GuidedTuiApp {
         self.lock.entries.keys().cloned().collect()
     }
 
-    fn clamp_selection(&mut self) {
+    fn reset_selection(&mut self) {
         let len = self.filtered_entries().len();
-        if len == 0 {
-            self.selected = 0;
-            self.list_state.select(None);
-        } else {
-            if self.selected >= len {
-                self.selected = len - 1;
-            }
-            self.list_state.select(Some(self.selected));
-        }
+        self.selected = 0;
+        *self.list_state.offset_mut() = 0;
+        self.list_state.select(if len == 0 { None } else { Some(0) });
     }
 
     fn move_down(&mut self) {
@@ -246,12 +244,12 @@ impl GuidedTuiApp {
 
     fn cycle_filter(&mut self) {
         self.only_compatible = !self.only_compatible;
-        self.clamp_selection();
+        self.reset_selection();
     }
 
     fn cycle_type(&mut self) {
         self.type_idx = (self.type_idx + 1) % TYPE_CYCLE.len();
-        self.clamp_selection();
+        self.reset_selection();
     }
 
     fn cycle_sort(&mut self) {
@@ -260,7 +258,7 @@ impl GuidedTuiApp {
             SearchSort::Stars => SearchSort::Updated,
             SearchSort::Updated => SearchSort::Votes,
         };
-        self.clamp_selection();
+        self.reset_selection();
     }
 
     pub fn format_discover_row(entry: &ApiV1IndexEntry, is_selected: bool) -> String {
@@ -272,7 +270,14 @@ impl GuidedTuiApp {
     }
 
     pub fn handle_key(&mut self, key: KeyEvent) -> Option<TuiAction> {
+        if key.kind != KeyEventKind::Press {
+            return None;
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+            return Some(TuiAction::Quit);
+        }
+        // Esc quits immediately from EVERY page (consistent with `[ Quit (Esc) ]`)
+        if key.code == KeyCode::Esc {
             return Some(TuiAction::Quit);
         }
 
@@ -295,7 +300,6 @@ impl GuidedTuiApp {
 
         match self.page {
             TuiPage::Discover => match key.code {
-                KeyCode::Esc => return Some(TuiAction::Quit),
                 KeyCode::Down => self.move_down(),
                 KeyCode::Up => self.move_up(),
                 KeyCode::Tab | KeyCode::F(2) => self.cycle_filter(),
@@ -306,18 +310,22 @@ impl GuidedTuiApp {
                         self.page = TuiPage::Detail;
                     }
                 }
+                KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.query.clear();
+                    self.reset_selection();
+                }
                 KeyCode::Backspace => {
                     self.query.pop();
-                    self.clamp_selection();
+                    self.reset_selection();
                 }
-                KeyCode::Char(c) => {
+                KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.query.push(c);
-                    self.clamp_selection();
+                    self.reset_selection();
                 }
                 _ => {}
             },
             TuiPage::Detail => match key.code {
-                KeyCode::Esc | KeyCode::Backspace | KeyCode::Char('b') => {
+                KeyCode::Backspace | KeyCode::Left | KeyCode::Char('b') | KeyCode::Char('/') => {
                     self.page = TuiPage::Discover;
                 }
                 KeyCode::Char('q') => return Some(TuiAction::Quit),
@@ -327,7 +335,7 @@ impl GuidedTuiApp {
                 _ => {}
             },
             TuiPage::InstallGuide => match key.code {
-                KeyCode::Esc | KeyCode::Backspace | KeyCode::Char('b') => {
+                KeyCode::Backspace | KeyCode::Left | KeyCode::Char('b') => {
                     self.page = TuiPage::Detail;
                 }
                 KeyCode::Char('q') => return Some(TuiAction::Quit),
@@ -355,7 +363,7 @@ impl GuidedTuiApp {
                 _ => {}
             },
             TuiPage::Installed => match key.code {
-                KeyCode::Esc => {
+                KeyCode::Backspace | KeyCode::Left | KeyCode::Char('b') => {
                     self.page = TuiPage::Discover;
                 }
                 KeyCode::Char('q') => return Some(TuiAction::Quit),
@@ -372,7 +380,7 @@ impl GuidedTuiApp {
                 _ => {}
             },
             TuiPage::Compat => match key.code {
-                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('b') => {
+                KeyCode::Backspace | KeyCode::Left | KeyCode::Enter | KeyCode::Char('b') => {
                     self.page = TuiPage::Discover;
                 }
                 KeyCode::Char('q') => return Some(TuiAction::Quit),
@@ -398,8 +406,8 @@ impl GuidedTuiApp {
             MouseEventKind::ScrollDown => self.move_down(),
             MouseEventKind::ScrollUp => self.move_up(),
             MouseEventKind::Down(MouseButton::Left) => {
-                // Global persistent footer buttons
-                if inside(self.btn_quit) {
+                // Quit buttons (footer or action bar) always quit immediately
+                if inside(self.btn_quit_footer) || inside(self.btn_quit_action) {
                     return Some(TuiAction::Quit);
                 }
                 if inside(self.btn_discover) {
@@ -424,13 +432,11 @@ impl GuidedTuiApp {
                         } else if inside(self.sort_rect) {
                             self.cycle_sort();
                         } else if inside(self.list_rect) {
-                            // Account for 1-row border + 1-row header inside list box
                             let offset_y = row.saturating_sub(self.list_rect.y + 2) as usize;
                             let idx = self.list_state.offset() + offset_y;
                             if idx < self.filtered_entries().len() {
                                 self.selected = idx;
                                 self.list_state.select(Some(idx));
-                                // First click opens detail page directly
                                 self.page = TuiPage::Detail;
                             }
                         }
@@ -482,7 +488,7 @@ impl GuidedTuiApp {
                     TuiPage::Compat => {
                         if inside(self.btn_primary) {
                             self.only_compatible = true;
-                            self.clamp_selection();
+                            self.reset_selection();
                             self.page = TuiPage::Discover;
                         }
                     }
@@ -495,56 +501,57 @@ impl GuidedTuiApp {
 
     fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
-        // Reset contextual hitboxes each frame
         self.filter_rect = Rect::default();
         self.type_rect = Rect::default();
         self.sort_rect = Rect::default();
         self.list_rect = Rect::default();
         self.btn_primary = Rect::default();
         self.btn_secondary = Rect::default();
+        self.btn_quit_action = Rect::default();
+        self.btn_quit_footer = Rect::default();
 
-        // Compact header height: show full BD-Brick logo when terminal height >= 26
         let show_logo = area.height >= 26;
         let top_h = if show_logo { 8 } else { 3 };
+        let warn_h = if self.offline_notice.is_some() { 1 } else { 0 };
 
         let root = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Length(top_h), // BD-Brick logo + 2-line OS header
-                Constraint::Length(1),     // Beginner guided step bar
-                Constraint::Min(8),        // Active page body
-                Constraint::Length(1),     // Persistent footer: OS version + page buttons
+                Constraint::Length(top_h),  // BD-Brick logo + 2-line OS header
+                Constraint::Length(warn_h), // Optional offline / connection-lost banner
+                Constraint::Length(1),      // Beginner guided step bar
+                Constraint::Min(8),         // Active page body
+                Constraint::Length(1),      // Persistent footer: OS version + page buttons
             ])
             .split(area);
 
         self.draw_header(f, root[0], show_logo);
-        self.draw_steps_bar(f, root[1]);
+        if let Some(msg) = &self.offline_notice {
+            f.render_widget(
+                Paragraph::new(format!(" ! {msg} ")).style(theme::offline_banner()),
+                root[1],
+            );
+        }
+        self.draw_steps_bar(f, root[2]);
 
         match self.page {
-            TuiPage::Discover => self.draw_discover(f, root[2]),
-            TuiPage::Detail => self.draw_detail(f, root[2]),
-            TuiPage::InstallGuide => self.draw_install_guide(f, root[2]),
-            TuiPage::Installed => self.draw_installed(f, root[2]),
-            TuiPage::Compat => self.draw_compat(f, root[2]),
+            TuiPage::Discover => self.draw_discover(f, root[3]),
+            TuiPage::Detail => self.draw_detail(f, root[3]),
+            TuiPage::InstallGuide => self.draw_install_guide(f, root[3]),
+            TuiPage::Installed => self.draw_installed(f, root[3]),
+            TuiPage::Compat => self.draw_compat(f, root[3]),
         }
 
-        self.draw_footer(f, root[3]);
+        self.draw_footer(f, root[4]);
     }
 
     fn draw_header(&self, f: &mut Frame, area: Rect, show_logo: bool) {
-        // Keep OS name and OS description on separate lines (never crammed on one line)
         let os_lines = vec![
             Line::from(vec![
-                Span::styled("OS: ", Style::default().fg(Color::DarkGray)),
-                Span::styled(
-                    self.host.os_version_label(),
-                    Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
-                ),
+                Span::styled("OS: ", theme::label()),
+                Span::styled(self.host.os_version_label(), theme::selected_row()),
             ]),
-            Line::from(Span::styled(
-                self.host.description_line(),
-                Style::default().fg(Color::Gray),
-            )),
+            Line::from(Span::styled(self.host.description_line(), theme::text())),
         ];
 
         if show_logo {
@@ -556,43 +563,50 @@ impl GuidedTuiApp {
             let logo_spans: Vec<Line> = self
                 .logo_lines
                 .iter()
-                .map(|l| Line::from(Span::styled(l.clone(), Style::default().fg(Color::White))))
+                .map(|l| Line::from(Span::styled(l.clone(), theme::text())))
                 .collect();
             f.render_widget(Paragraph::new(logo_spans), cols[0]);
 
-            let info = Paragraph::new(os_lines)
-                .wrap(Wrap { trim: true })
-                .block(
-                    Block::default()
-                        .borders(Borders::ALL)
-                        .border_style(Style::default().fg(Color::DarkGray))
-                        .title(" Detected Laptop "),
-                );
+            let info = Paragraph::new(os_lines).wrap(Wrap { trim: true }).block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_style(theme::border())
+                    .title(Span::styled(" Detected Laptop ", theme::label())),
+            );
             f.render_widget(info, cols[1]);
         } else {
             let info = Paragraph::new(os_lines).block(
                 Block::default()
                     .borders(Borders::BOTTOM)
-                    .border_style(Style::default().fg(Color::DarkGray))
-                    .title(" 0xTsoa "),
+                    .border_style(theme::border())
+                    .title(Span::styled(" 0xTsoa ", theme::selected_row())),
             );
             f.render_widget(info, area);
         }
     }
 
     fn draw_steps_bar(&self, f: &mut Frame, area: Rect) {
-        let active = Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD);
-        let dim = Style::default().fg(Color::DarkGray);
-
-        let step1 = if self.page == TuiPage::Discover { active } else { dim };
-        let step2 = if self.page == TuiPage::Detail { active } else { dim };
-        let step3 = if self.page == TuiPage::InstallGuide { active } else { dim };
+        let step1 = if self.page == TuiPage::Discover {
+            theme::step_active()
+        } else {
+            theme::step_inactive()
+        };
+        let step2 = if self.page == TuiPage::Detail {
+            theme::step_active()
+        } else {
+            theme::step_inactive()
+        };
+        let step3 = if self.page == TuiPage::InstallGuide {
+            theme::step_active()
+        } else {
+            theme::step_inactive()
+        };
 
         let line = Line::from(vec![
             Span::styled(" 1. Discover & Filter ", step1),
-            Span::styled(" ──▶ ", dim),
+            Span::styled(" ──▶ ", theme::label()),
             Span::styled(" 2. Inspect & Compatibility ", step2),
-            Span::styled(" ──▶ ", dim),
+            Span::styled(" ──▶ ", theme::label()),
             Span::styled(" 3. Safe Install ", step3),
         ]);
         f.render_widget(Paragraph::new(line), area);
@@ -604,7 +618,6 @@ impl GuidedTuiApp {
             .constraints([Constraint::Length(3), Constraint::Min(5)])
             .split(area);
 
-        // [search bar] | filter | type | sort |
         let bar = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
@@ -621,39 +634,60 @@ impl GuidedTuiApp {
         self.list_rect = chunks[1];
 
         let search_box = Paragraph::new(Line::from(vec![
-            Span::styled(" > ", Style::default().fg(ORANGE).add_modifier(Modifier::BOLD)),
-            Span::raw(&self.query),
-            Span::styled("█", Style::default().fg(ORANGE)),
+            Span::styled(" > ", theme::selected_row()),
+            Span::styled(&self.query, theme::text()),
+            Span::styled("█", theme::selected_row()),
         ]))
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .border_style(Style::default().fg(ORANGE))
-                .title(" Search "),
+                .border_style(theme::border_active())
+                .title(Span::styled(" Search (type to filter, Ctrl+U clear) ", theme::label())),
         );
         f.render_widget(search_box, bar[0]);
 
         f.render_widget(
             Paragraph::new(format!(" {}", self.current_filter_label()))
-                .block(Block::default().borders(Borders::ALL).title(" Filter (Tab) ")),
+                .style(theme::text())
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_style(theme::border())
+                        .title(Span::styled(" Filter (Tab) ", theme::label())),
+                ),
             bar[1],
         );
         f.render_widget(
             Paragraph::new(format!(" {}", self.current_type_label()))
-                .block(Block::default().borders(Borders::ALL).title(" Type (F3) ")),
+                .style(theme::text())
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_style(theme::border())
+                        .title(Span::styled(" Type (F3) ", theme::label())),
+                ),
             bar[2],
         );
         f.render_widget(
             Paragraph::new(format!(" {}", self.current_sort_label()))
-                .block(Block::default().borders(Borders::ALL).title(" Sort (F4) ")),
+                .style(theme::text())
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_style(theme::border())
+                        .title(Span::styled(" Sort (F4) ", theme::label())),
+                ),
             bar[3],
         );
 
         let entries = self.filtered_entries();
-        let list_block = Block::default().borders(Borders::ALL).title(format!(
-            " Available Ricing ({}) — Click or Enter to inspect ",
-            entries.len()
-        ));
+        let list_block = Block::default()
+            .borders(Borders::ALL)
+            .border_style(theme::border())
+            .title(Span::styled(
+                format!(" Available Ricing ({}) — Click or Enter to inspect ", entries.len()),
+                theme::label(),
+            ));
         let inner = list_block.inner(chunks[1]);
         f.render_widget(list_block, chunks[1]);
 
@@ -667,26 +701,35 @@ impl GuidedTuiApp {
                 "    {:<26} | {:<12} | {:<10} | DESCRIPTION",
                 "NAME", "TYPE", "START DATE"
             ))
-            .style(Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD)),
+            .style(theme::label()),
             list_chunks[0],
         );
 
-        let items: Vec<ListItem> = entries
-            .iter()
-            .enumerate()
-            .map(|(i, e)| {
-                let is_sel = i == self.selected;
-                let text = Self::format_discover_row(e, is_sel);
-                if is_sel {
-                    ListItem::new(text)
-                        .style(Style::default().fg(ORANGE).add_modifier(Modifier::BOLD))
-                } else {
-                    ListItem::new(text).style(Style::default().fg(Color::White))
-                }
-            })
-            .collect();
+        if entries.is_empty() {
+            f.render_widget(
+                Paragraph::new(
+                    "  No matching setups. Press Ctrl+U to clear search or Tab to toggle Filter.",
+                )
+                .style(theme::text()),
+                list_chunks[1],
+            );
+        } else {
+            let items: Vec<ListItem> = entries
+                .iter()
+                .enumerate()
+                .map(|(i, e)| {
+                    let is_sel = i == self.selected;
+                    let text = Self::format_discover_row(e, is_sel);
+                    if is_sel {
+                        ListItem::new(text).style(theme::selected_row())
+                    } else {
+                        ListItem::new(text).style(theme::text())
+                    }
+                })
+                .collect();
 
-        f.render_stateful_widget(List::new(items), list_chunks[1], &mut self.list_state);
+            f.render_stateful_widget(List::new(items), list_chunks[1], &mut self.list_state);
+        }
     }
 
     fn draw_detail(&mut self, f: &mut Frame, area: Rect) {
@@ -695,10 +738,10 @@ impl GuidedTuiApp {
             return;
         };
         let compat = evaluate_index_entry(&self.host, &entry);
-        let compat_color = match compat.level {
-            CompatLevel::Compatible => Color::Green,
-            CompatLevel::Partial => ORANGE,
-            CompatLevel::Incompatible => Color::Red,
+        let compat_style = match compat.level {
+            CompatLevel::Compatible => theme::status_ok(),
+            CompatLevel::Partial => theme::status_warn(),
+            CompatLevel::Incompatible => theme::status_err(),
         };
 
         let chunks = Layout::default()
@@ -708,55 +751,44 @@ impl GuidedTuiApp {
 
         let mut lines = vec![
             Line::from(vec![
-                Span::styled(
-                    entry.name.clone(),
-                    Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(
-                    format!("  by @{}", entry.author.github),
-                    Style::default().fg(Color::Gray),
-                ),
+                Span::styled(entry.name.clone(), theme::selected_row()),
+                Span::styled(format!("  by @{}", entry.author.github), theme::text()),
             ]),
             Line::from(""),
             Line::from(vec![
-                Span::styled("Desktop Part:  ", Style::default().fg(Color::DarkGray)),
-                Span::raw(format!(
-                    "{} · WM: {} · Display: {} · Style: {}",
-                    entry.category, entry.wm, entry.display_server, entry.theme_style
-                )),
-            ]),
-            Line::from(vec![
-                Span::styled("GitHub Link:   ", Style::default().fg(Color::DarkGray)),
+                Span::styled("Desktop Part:  ", theme::label()),
                 Span::styled(
-                    entry.source.repo.clone(),
-                    Style::default()
-                        .fg(Color::Cyan)
-                        .add_modifier(Modifier::UNDERLINED),
+                    format!(
+                        "{} · WM: {} · Display: {} · Style: {}",
+                        entry.category, entry.wm, entry.display_server, entry.theme_style
+                    ),
+                    theme::text(),
                 ),
             ]),
             Line::from(vec![
-                Span::styled("Pinned Commit: ", Style::default().fg(Color::DarkGray)),
-                Span::raw(entry.source.ref_short()),
+                Span::styled("GitHub Link:   ", theme::label()),
+                Span::styled(entry.source.repo.clone(), theme::link()),
+            ]),
+            Line::from(vec![
+                Span::styled("Pinned Commit: ", theme::label()),
+                Span::styled(entry.source.ref_short(), theme::text()),
             ]),
             Line::from(""),
-            Line::from(Span::styled(
-                "Description:",
-                Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(entry.summary.clone()),
+            Line::from(Span::styled("Description:", theme::label())),
+            Line::from(Span::styled(entry.summary.clone(), theme::text())),
             Line::from(""),
             Line::from(vec![
-                Span::styled("OS Compatibility: ", Style::default().fg(Color::DarkGray)),
+                Span::styled("OS Compatibility: ", theme::label()),
                 Span::styled(
                     format!("{} ({})", compat.level.label(), self.host.os_version_label()),
-                    Style::default().fg(compat_color).add_modifier(Modifier::BOLD),
+                    compat_style,
                 ),
             ]),
         ];
         for reason in &compat.reasons {
             lines.push(Line::from(vec![
-                Span::styled("  • ", Style::default().fg(compat_color)),
-                Span::raw(reason.clone()),
+                Span::styled("  • ", compat_style),
+                Span::styled(reason.clone(), theme::text()),
             ]));
         }
 
@@ -764,36 +796,44 @@ impl GuidedTuiApp {
             Paragraph::new(lines).wrap(Wrap { trim: true }).block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(ORANGE))
-                    .title(format!(" {} ", entry.id)),
+                    .border_style(theme::border_active())
+                    .title(Span::styled(format!(" {} ", entry.id), theme::label())),
             ),
             chunks[0],
         );
 
-        // Action buttons row: [ Install ] [ Back (Esc) ]
         let btns = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Length(20),
+                Constraint::Length(21),
                 Constraint::Length(2),
-                Constraint::Length(18),
+                Constraint::Length(17),
+                Constraint::Length(2),
+                Constraint::Length(17),
                 Constraint::Min(0),
             ])
             .split(chunks[1]);
         self.btn_primary = btns[0];
         self.btn_secondary = btns[2];
+        self.btn_quit_action = btns[4];
 
         f.render_widget(
             Paragraph::new("  Install (Enter)  ")
-                .style(Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD))
-                .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(ORANGE))),
+                .style(theme::btn_primary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border_active())),
             btns[0],
         );
         f.render_widget(
-            Paragraph::new("   Back (Esc)   ")
-                .style(Style::default().fg(Color::White))
-                .block(Block::default().borders(Borders::ALL)),
+            Paragraph::new("  Back (Bksp)  ")
+                .style(theme::btn_secondary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border())),
             btns[2],
+        );
+        f.render_widget(
+            Paragraph::new("  Quit (Esc)   ")
+                .style(theme::btn_danger())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border())),
+            btns[4],
         );
     }
 
@@ -816,18 +856,27 @@ impl GuidedTuiApp {
         let lines = vec![
             Line::from(Span::styled(
                 format!("Ready to install: {} ({})", entry.name, entry.id),
-                Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
+                theme::selected_row(),
             )),
             Line::from(""),
-            Line::from("Before anything changes, zerotsoa guarantees:"),
-            Line::from("  1. Verifies pinned commit SHA & config SHA-256."),
-            Line::from("  2. Backs up every existing dotfile into ~/.local/state/0xtsoa/store/ (BLAKE3 verified)."),
-            Line::from("  3. Keeps conflicting files unless you approve replacing them."),
-            Line::from("  4. One-command undo anytime with `zerotsoa rollback` or the Installed page."),
+            Line::from(Span::styled("Before anything changes, zerotsoa guarantees:", theme::label())),
+            Line::from(Span::styled("  1. Verifies pinned commit SHA & config SHA-256.", theme::text())),
+            Line::from(Span::styled(
+                "  2. Backs up every existing dotfile into ~/.local/state/0xtsoa/store/ (BLAKE3 verified).",
+                theme::text(),
+            )),
+            Line::from(Span::styled(
+                "  3. Keeps conflicting files unless you approve replacing them.",
+                theme::text(),
+            )),
+            Line::from(Span::styled(
+                "  4. One-command undo anytime with `zerotsoa rollback` or the Installed page.",
+                theme::text(),
+            )),
             Line::from(""),
             Line::from(vec![
-                Span::styled("Deployment mode (press 'm' or Tab to toggle): ", Style::default().fg(Color::DarkGray)),
-                Span::styled(mode_label, Style::default().fg(ORANGE).add_modifier(Modifier::BOLD)),
+                Span::styled("Deployment mode (press 'm' or Tab to toggle): ", theme::label()),
+                Span::styled(mode_label, theme::selected_row()),
             ]),
         ];
 
@@ -835,8 +884,8 @@ impl GuidedTuiApp {
             Paragraph::new(lines).wrap(Wrap { trim: true }).block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(ORANGE))
-                    .title(" Guided Safe Install "),
+                    .border_style(theme::border_active())
+                    .title(Span::styled(" Guided Safe Install ", theme::label())),
             ),
             chunks[0],
         );
@@ -844,26 +893,35 @@ impl GuidedTuiApp {
         let btns = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Length(24),
+                Constraint::Length(25),
                 Constraint::Length(2),
                 Constraint::Length(24),
+                Constraint::Length(2),
+                Constraint::Length(17),
                 Constraint::Min(0),
             ])
             .split(chunks[1]);
         self.btn_primary = btns[0];
         self.btn_secondary = btns[2];
+        self.btn_quit_action = btns[4];
 
         f.render_widget(
             Paragraph::new(" Confirm Install (Enter)")
-                .style(Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD))
-                .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(ORANGE))),
+                .style(theme::btn_primary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border_active())),
             btns[0],
         );
         f.render_widget(
             Paragraph::new("  Dry-Run Preview (d)  ")
-                .style(Style::default().fg(Color::White))
-                .block(Block::default().borders(Borders::ALL)),
+                .style(theme::btn_secondary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border())),
             btns[2],
+        );
+        f.render_widget(
+            Paragraph::new("  Quit (Esc)   ")
+                .style(theme::btn_danger())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border())),
+            btns[4],
         );
     }
 
@@ -874,16 +932,22 @@ impl GuidedTuiApp {
             .split(area);
         self.list_rect = chunks[0];
 
-        let block = Block::default().borders(Borders::ALL).title(format!(
-            " Installed Ricing ({}) ",
-            self.lock.entries.len()
-        ));
+        let block = Block::default()
+            .borders(Borders::ALL)
+            .border_style(theme::border())
+            .title(Span::styled(
+                format!(" Installed Ricing ({}) — Local & Available Offline ", self.lock.entries.len()),
+                theme::label(),
+            ));
         let inner = block.inner(chunks[0]);
         f.render_widget(block, chunks[0]);
 
         if self.lock.entries.is_empty() {
             f.render_widget(
-                Paragraph::new("No setups installed via zerotsoa yet. Go to Discover (F1) to browse."),
+                Paragraph::new(
+                    "  No setups installed via zerotsoa yet. Go to Discover (F1) to browse.",
+                )
+                .style(theme::text()),
                 inner,
             );
         } else {
@@ -897,7 +961,7 @@ impl GuidedTuiApp {
                     "    {:<30} | {:<8} | {:<7} | DRIFT",
                     "ENTRY", "MODE", "FILES"
                 ))
-                .style(Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD)),
+                .style(theme::label()),
                 list_chunks[0],
             );
 
@@ -926,10 +990,9 @@ impl GuidedTuiApp {
                         entry.files.len()
                     );
                     if is_sel {
-                        ListItem::new(row)
-                            .style(Style::default().fg(ORANGE).add_modifier(Modifier::BOLD))
+                        ListItem::new(row).style(theme::selected_row())
                     } else {
-                        ListItem::new(row)
+                        ListItem::new(row).style(theme::text())
                     }
                 })
                 .collect();
@@ -951,14 +1014,14 @@ impl GuidedTuiApp {
 
         f.render_widget(
             Paragraph::new(" Uninstall Selected (u) ")
-                .style(Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD))
-                .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(ORANGE))),
+                .style(theme::btn_primary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border_active())),
             btns[0],
         );
         f.render_widget(
             Paragraph::new("  Uninstall All (a)  ")
-                .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
-                .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(Color::Red))),
+                .style(theme::btn_danger())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border())),
             btns[2],
         );
     }
@@ -981,28 +1044,34 @@ impl GuidedTuiApp {
             .split(area);
 
         let lines = vec![
-            Line::from(Span::styled(
-                "Compatibility Detector Bot",
-                Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(""),
-            Line::from(format!("OS Name & Version: {}", self.host.os_version_label())),
-            Line::from(format!("System Summary:    {}", self.host.description_line())),
-            Line::from(format!(
-                "Package Managers:  {}",
-                if self.host.package_managers.is_empty() {
-                    "none".to_string()
-                } else {
-                    self.host.package_managers.join(", ")
-                }
-            )),
+            Line::from(Span::styled("Compatibility Detector Bot", theme::selected_row())),
             Line::from(""),
             Line::from(vec![
-                Span::styled(format!("  Compatible:   {compat_n}"), Style::default().fg(Color::Green)),
+                Span::styled("OS Name & Version: ", theme::label()),
+                Span::styled(self.host.os_version_label(), theme::text()),
+            ]),
+            Line::from(vec![
+                Span::styled("System Summary:    ", theme::label()),
+                Span::styled(self.host.description_line(), theme::text()),
+            ]),
+            Line::from(vec![
+                Span::styled("Package Managers:  ", theme::label()),
+                Span::styled(
+                    if self.host.package_managers.is_empty() {
+                        "none".to_string()
+                    } else {
+                        self.host.package_managers.join(", ")
+                    },
+                    theme::text(),
+                ),
+            ]),
+            Line::from(""),
+            Line::from(vec![
+                Span::styled(format!("  Compatible: {compat_n}"), theme::status_ok()),
                 Span::raw("   "),
-                Span::styled(format!("Partial: {partial_n}"), Style::default().fg(ORANGE)),
+                Span::styled(format!("Partial: {partial_n}"), theme::status_warn()),
                 Span::raw("   "),
-                Span::styled(format!("Incompatible: {incompat_n}"), Style::default().fg(Color::Red)),
+                Span::styled(format!("Incompatible: {incompat_n}"), theme::status_err()),
             ]),
         ];
 
@@ -1010,38 +1079,37 @@ impl GuidedTuiApp {
             Paragraph::new(lines).block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_style(Style::default().fg(ORANGE))
-                    .title(" Laptop Compatibility Report "),
+                    .border_style(theme::border_active())
+                    .title(Span::styled(" Laptop Compatibility Report ", theme::label())),
             ),
             chunks[0],
         );
 
         let btns = Layout::default()
             .direction(Direction::Horizontal)
-            .constraints([Constraint::Length(32), Constraint::Min(0)])
+            .constraints([Constraint::Length(34), Constraint::Min(0)])
             .split(chunks[1]);
         self.btn_primary = btns[0];
 
         f.render_widget(
             Paragraph::new(" Browse Compatible Ricing (Enter)")
-                .style(Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD))
-                .block(Block::default().borders(Borders::ALL).border_style(Style::default().fg(ORANGE))),
+                .style(theme::btn_primary())
+                .block(Block::default().borders(Borders::ALL).border_style(theme::border_active())),
             btns[0],
         );
     }
 
     fn draw_footer(&mut self, f: &mut Frame, area: Rect) {
-        // Persistent footer on EVERY page: OS version + navigation & Quit buttons
         let os_lbl = format!(" OS: {} ", self.host.os_version_label());
-        let disc_lbl = " [ Discover (F1) ] ";
-        let inst_lbl = format!(" [ Installed: {} (F5) ] ", self.lock.entries.len());
-        let comp_lbl = " [ Compat (F6) ] ";
-        let quit_lbl = " [ Quit (Esc) ] ";
+        let disc_lbl = "[ Discover (F1) ]";
+        let inst_lbl = format!("[ Installed: {} (F5) ]", self.lock.entries.len());
+        let comp_lbl = "[ Compat (F6) ]";
+        let quit_lbl = "[ Quit (Esc) ]";
 
         let cols = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Min(os_lbl.len() as u16),
+                Constraint::Min(10),
                 Constraint::Length(disc_lbl.len() as u16),
                 Constraint::Length(1),
                 Constraint::Length(inst_lbl.len() as u16),
@@ -1055,21 +1123,15 @@ impl GuidedTuiApp {
         self.btn_discover = cols[1];
         self.btn_installed = cols[3];
         self.btn_compat = cols[5];
-        self.btn_quit = cols[7];
+        self.btn_quit_footer = cols[7];
 
-        f.render_widget(
-            Paragraph::new(Span::styled(
-                os_lbl,
-                Style::default().fg(Color::Black).bg(Color::Gray),
-            )),
-            cols[0],
-        );
+        f.render_widget(Paragraph::new(Span::styled(os_lbl, theme::badge_os())), cols[0]);
 
         let nav_style = |active: bool| {
             if active {
-                Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD)
+                theme::btn_primary()
             } else {
-                Style::default().fg(Color::White).bg(Color::DarkGray)
+                theme::btn_secondary()
             }
         };
 
@@ -1089,8 +1151,7 @@ impl GuidedTuiApp {
             cols[5],
         );
         f.render_widget(
-            Paragraph::new(quit_lbl)
-                .style(Style::default().fg(Color::Black).bg(ORANGE).add_modifier(Modifier::BOLD)),
+            Paragraph::new(quit_lbl).style(theme::btn_danger()),
             cols[7],
         );
     }
@@ -1123,9 +1184,10 @@ pub fn run_guided_tui(
     host: HostProfile,
     paths: ZeroTsoaPaths,
     lock: Lockfile,
+    offline_notice: Option<String>,
     only_compatible: bool,
 ) -> io::Result<TuiAction> {
-    let mut app = GuidedTuiApp::new(index, host, paths, lock, only_compatible);
+    let mut app = GuidedTuiApp::new(index, host, paths, lock, offline_notice, only_compatible);
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();
@@ -1207,35 +1269,44 @@ mod tests {
     }
 
     #[test]
-    fn guided_tui_navigates_discover_detail_install_and_esc() {
+    fn guided_tui_search_back_and_esc_quit_from_every_page() {
         let host = HostProfile::simulated("ubuntu", "wayland");
         let paths = ZeroTsoaPaths::for_testing(&PathBuf::from("/tmp/test-home"));
-        let mut app = GuidedTuiApp::new(sample_index(), host, paths, Lockfile::default(), true);
+        let mut app = GuidedTuiApp::new(
+            sample_index(),
+            host,
+            paths,
+            Lockfile::default(),
+            None,
+            true,
+        );
 
-        assert_eq!(app.page, TuiPage::Discover);
-        // Enter -> Detail
+        // Typing filters immediately and resets selection
+        for ch in "hypr".chars() {
+            app.handle_key(KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
+        }
+        assert_eq!(app.filtered_entries().len(), 1);
+
+        // Enter -> Detail -> Enter -> InstallGuide -> Backspace -> Detail -> Esc quits!
         assert_eq!(app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), None);
         assert_eq!(app.page, TuiPage::Detail);
-        // Enter -> Guided Install
         assert_eq!(app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)), None);
         assert_eq!(app.page, TuiPage::InstallGuide);
-        // Press 'd' -> Dry-run install action
-        assert_eq!(
-            app.handle_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE)),
-            Some(TuiAction::Install {
-                id: "alice/hypr".to_string(),
-                dry_run: true,
-                link: false
-            })
-        );
-        // Esc backs out step-by-step: InstallGuide -> Detail -> Discover -> Quit
-        assert_eq!(app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)), None);
+        assert_eq!(app.handle_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)), None);
         assert_eq!(app.page, TuiPage::Detail);
-        assert_eq!(app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)), None);
-        assert_eq!(app.page, TuiPage::Discover);
         assert_eq!(
             app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
             Some(TuiAction::Quit)
         );
+
+        // Simulated mouse click on Quit footer button quits immediately
+        app.btn_quit_footer = Rect::new(66, 23, 14, 1);
+        let click_quit = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 70,
+            row: 23,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(app.handle_mouse(click_quit), Some(TuiAction::Quit));
     }
 }
