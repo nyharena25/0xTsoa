@@ -1,17 +1,10 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
 import { TOPICS } from '../src/lib/topics';
 
 describe('SEO Metadata & Structured Data Integrity', () => {
   const distDir = path.resolve(process.cwd(), 'dist');
-
-  beforeAll(() => {
-    if (!fs.existsSync(distDir)) {
-      execSync('npm run build:site', { stdio: 'inherit' });
-    }
-  }, 45000);
 
   it('every topic page renders valid FAQPage, CollectionPage, TechArticle, and BreadcrumbList JSON-LD in production HTML', () => {
     expect(fs.existsSync(distDir), 'dist directory must exist').toBe(true);

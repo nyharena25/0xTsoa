@@ -36,7 +36,7 @@
   ],
   "source": {
     "repo": "https://github.com/davatorium/rofi",
-    "ref": "a5586ddfa7454247b22d77d48a5b1a3d04630195",
+    "ref": "97784820a82b54651e4c15c85ef0de2292ff4022",
     "readme": "README.md"
   },
   "install": {
@@ -60,5 +60,5 @@
       }
     ]
   },
-  "version": "2.1.1"
+  "version": "2.1.2"
 }

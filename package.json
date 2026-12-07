@@ -1,6 +1,6 @@
 {
   "name": "0xtsoa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Open registry of Linux desktop configurations (dotfiles, themes, install scripts).",
@@ -37,7 +37,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource/space-grotesk": "^5.3.0",
     "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.3.8",
+    "astro": "^7.4.12",
     "github-markdown-css": "^5.9.0",
     "marked": "^18.1.1",
     "sanitize-html": "^2.18.1",

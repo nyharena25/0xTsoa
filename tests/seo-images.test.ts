@@ -1,16 +1,9 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
 
 describe('Image Alt Attribute Regression Guardrails', () => {
   const distDir = path.resolve(process.cwd(), 'dist');
-
-  beforeAll(() => {
-    if (!fs.existsSync(distDir)) {
-      execSync('npm run build:site', { stdio: 'inherit' });
-    }
-  }, 45000);
 
   it('guarantees no rendered HTML page in dist/ has missing or empty image alt attributes', () => {
     expect(fs.existsSync(distDir), 'dist directory must exist').toBe(true);

@@ -36,7 +36,7 @@
   ],
   "source": {
     "repo": "https://github.com/Cairo-Dock/cairo-dock-core",
-    "ref": "761c3d77b6a2578accab50b1fe9c51d529b4d993",
+    "ref": "9b4b577d69de4c9d21cbb28dc7705b952523b354",
     "readme": "README.md"
   },
   "install": {
@@ -51,5 +51,5 @@
       }
     ]
   },
-  "version": "3.6.2"
+  "version": "3.7.0"
 }

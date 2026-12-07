@@ -33,7 +33,7 @@
   ],
   "source": {
     "repo": "https://github.com/mylinuxforwork/dotfiles",
-    "ref": "3ff5122d7f712908b43b29075ff59697836f1cbc",
+    "ref": "543bafd3971c34bbca5d90df9de2237ffe843c7a",
     "readme": "README.md"
   },
   "install": {
