@@ -2371,6 +2371,56 @@ fn run_compat(
     Ok(ExitCode::SUCCESS)
 }
 
+fn run_registry_script(script_rel: &str, args: &[String]) -> Result<ExitCode> {
+    let script_path = PathBuf::from(script_rel);
+    if !script_path.is_file() {
+        eprintln!(
+            "Error: '{script_rel}' not found in current directory. Run `zerotsoa registry` from the root of a 0xTsoa repository checkout."
+        );
+        return Ok(ExitCode::FAILURE);
+    }
+    let status = std::process::Command::new("npx")
+        .arg("tsx")
+        .arg(script_rel)
+        .args(args)
+        .status();
+    match status {
+        Ok(s) if s.success() => Ok(ExitCode::SUCCESS),
+        Ok(s) => Ok(ExitCode::from(s.code().unwrap_or(1) as u8)),
+        Err(e) => {
+            eprintln!("Error: failed to invoke `npx tsx {script_rel}`: {e}");
+            eprintln!("  Hint: ensure Node.js / npm dependencies are installed (`npm ci`).");
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
+fn run_registry_schema(check: bool) -> Result<ExitCode> {
+    if !check {
+        return run_registry_script("scripts/generate-schema.ts", &[]);
+    }
+    let schema_file = PathBuf::from("schema/config.schema.json");
+    if !schema_file.is_file() {
+        eprintln!("Error: schema/config.schema.json does not exist. Run `zerotsoa registry schema` to generate it.");
+        return Ok(ExitCode::FAILURE);
+    }
+    let status = std::process::Command::new("npx")
+        .args([
+            "tsx",
+            "-e",
+            "import fs from 'node:fs'; import { buildJsonSchema, serialize, SCHEMA_PATH } from './scripts/generate-schema'; const expected = serialize(buildJsonSchema()); const actual = fs.readFileSync(SCHEMA_PATH, 'utf-8'); if (expected !== actual) { console.error('Schema drift detected: run `zerotsoa registry schema`.'); process.exit(1); } console.log('✓ schema/config.schema.json is up to date.');",
+        ])
+        .status();
+    match status {
+        Ok(s) if s.success() => Ok(ExitCode::SUCCESS),
+        Ok(s) => Ok(ExitCode::from(s.code().unwrap_or(1) as u8)),
+        Err(e) => {
+            eprintln!("Error: failed to verify schema with `npx tsx`: {e}");
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
 fn run_compat_bot(only: &[PathBuf], markdown: bool, json_out: bool) -> Result<ExitCode> {
     let configs_dir = PathBuf::from("configs");
     let targets: Vec<PathBuf> = if !only.is_empty() {
@@ -2744,6 +2794,129 @@ fn main() -> Result<ExitCode> {
             action: RegistryAction::CompatBot { markdown, only },
         } => run_compat_bot(&only, markdown, cli.json),
 
+        Commands::Registry {
+            action: RegistryAction::Schema { check },
+        } => run_registry_schema(check),
+
+        Commands::Registry {
+            action:
+                RegistryAction::IssueToConfig {
+                    issue_body_file,
+                    github_author,
+                    issue_number,
+                },
+        } => {
+            let mut args = vec![
+                issue_body_file.to_string_lossy().into_owned(),
+                github_author,
+            ];
+            if let Some(n) = issue_number {
+                args.push(n.to_string());
+            }
+            run_registry_script("scripts/issue-to-config.ts", &args)
+        }
+
+        Commands::Registry {
+            action:
+                RegistryAction::ClaimEntry {
+                    issue_body_file,
+                    issue_opener,
+                    issue_number,
+                },
+        } => run_registry_script(
+            "scripts/claim-entry.ts",
+            &[
+                issue_body_file.to_string_lossy().into_owned(),
+                issue_opener,
+                issue_number.to_string(),
+            ],
+        ),
+
+        Commands::Registry {
+            action:
+                RegistryAction::EntryChange {
+                    issue_body_file,
+                    issue_opener,
+                },
+        } => run_registry_script(
+            "scripts/entry-change.ts",
+            &[
+                issue_body_file.to_string_lossy().into_owned(),
+                issue_opener,
+            ],
+        ),
+
+        Commands::Registry {
+            action: RegistryAction::SyncUpstream { dry_run, only },
+        } => {
+            let mut args = Vec::new();
+            if dry_run {
+                args.push("--dry-run".to_string());
+            }
+            if !only.is_empty() {
+                args.push("--only".to_string());
+                args.extend(only);
+            }
+            run_registry_script("scripts/sync-upstream.ts", &args)
+        }
+
+        Commands::Registry {
+            action: RegistryAction::Votes,
+        } => run_registry_script("scripts/fetch-votes.ts", &[]),
+
+        Commands::Registry {
+            action: RegistryAction::VoteIssues { dry_run },
+        } => {
+            let args = if dry_run {
+                vec!["--dry-run".to_string()]
+            } else {
+                Vec::new()
+            };
+            run_registry_script("scripts/ensure-vote-issues.ts", &args)
+        }
+
+        Commands::Registry {
+            action: RegistryAction::CheckLive,
+        } => run_registry_script("scripts/check-live.ts", &[]),
+
+        Commands::Registry {
+            action:
+                RegistryAction::Indexnow {
+                    changed_since,
+                    dry_run,
+                },
+        } => {
+            let mut args = Vec::new();
+            if let Some(sha) = changed_since {
+                args.push("--changed-since".to_string());
+                args.push(sha);
+            }
+            if dry_run {
+                args.push("--dry-run".to_string());
+            }
+            run_registry_script("scripts/indexnow.ts", &args)
+        }
+
+        Commands::Registry {
+            action:
+                RegistryAction::Outreach {
+                    github,
+                    sent,
+                    batch_size,
+                },
+        } => {
+            let mut args = vec![
+                "--sent".to_string(),
+                sent.to_string_lossy().into_owned(),
+                "--batch-size".to_string(),
+                batch_size.to_string(),
+            ];
+            if github {
+                args.push("--github".to_string());
+            }
+            run_registry_script("scripts/outreach.ts", &args)
+        }
+
         Commands::Completions { shell } => {
             let mut cmd = Cli::command();
             let s = match shell {
@@ -2759,13 +2932,6 @@ fn main() -> Result<ExitCode> {
         Commands::Banner => {
             banner::play_launch_animation(effective_no_color, cli.no_anim)?;
             Ok(ExitCode::SUCCESS)
-        }
-
-        _ => {
-            eprintln!(
-                "Command is registered in the zerotsoa CLI surface and scheduled for Phase 3 implementation (see docs/CLI-SPEC.md)."
-            );
-            Ok(ExitCode::from(2))
         }
     }
 }
