@@ -41,11 +41,49 @@ use zerotsoa_core::registry::{
 use zerotsoa_core::schema::{ConfigData, id_from_path, is_valid_slug, validate_config};
 use zerotsoa_core::taps::TapRegistry;
 
+const LONG_ABOUT: &str = "\
+0xTsoa (zerotsoa) — Reproducible Linux desktop ricing manager (https://0xtsoa.dev)
+
+Run `zerotsoa` with no arguments to launch the beginner-friendly guided terminal
+interface, or run any subcommand directly (instant install, compact search,
+compatibility checks, safe rollback, and creator publishing).";
+
+const AFTER_HELP: &str = "\
+Quick Start:
+  zerotsoa                              Launch full beginner-friendly TUI (auto-detects OS)
+  zerotsoa search [query]               Open compact inline search bar [search | filter | type | sort]
+  zerotsoa add <author>/<slug> -y       Instant install without opening search or TUI
+  zerotsoa install <author>/<slug> -n   Preview install plan & conflicts (--dry-run)
+  zerotsoa filter --compatible          List only setups compatible with this laptop/OS
+  zerotsoa compat [author/slug]         Detect OS & check compatibility across registry or one setup
+  zerotsoa installed                    Show all currently installed ricing setups
+  zerotsoa remove <author>/<slug>       Remove one installed setup and restore prior files
+  zerotsoa uninstall                    Uninstall installed setups one by one interactively
+  zerotsoa uninstall --all              Uninstall every setup installed via zerotsoa
+
+Interactive Shortcuts (TUI & Compact Search):
+  Type        Filter results live       Ctrl+U       Clear search box
+  Up / Down   Move orange [*] cursor    Enter/Click  Open details / install
+  Tab / F2    Toggle compatible/all OS  F3 / F4      Cycle type / sort order
+  Backspace   Go back one screen        Esc          Quit immediately from any page
+
+Offline Support:
+  Local commands work with zero internet: installed, status, diff, history,
+  rollback, remove, uninstall, validate, bundle export, tap list.
+  Discovery commands (ui, search, filter, compat) fall back to cached/local
+  registry data with an offline notice when disconnected.
+
+More Help:
+  Run `zerotsoa <command> --help` for all flags on any command
+  (for example: `zerotsoa add --help`, `zerotsoa publish --help`, `zerotsoa registry --help`).";
+
 #[derive(Debug, Parser)]
 #[command(
     name = "zerotsoa",
     version,
-    about = "Reproducible Linux desktop configuration manager for 0xTsoa (https://0xtsoa.dev)"
+    about = "Reproducible Linux desktop configuration manager for 0xTsoa (https://0xtsoa.dev)",
+    long_about = LONG_ABOUT,
+    after_help = AFTER_HELP
 )]
 struct Cli {
     /// Emit machine-readable JSON on stdout
