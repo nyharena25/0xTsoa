@@ -329,6 +329,11 @@ impl GuidedTuiApp {
                     self.page = TuiPage::Discover;
                 }
                 KeyCode::Char('q') => return Some(TuiAction::Quit),
+                KeyCode::Char('o') => {
+                    if let Some(entry) = self.selected_entry() {
+                        open_url_detached(&entry.source.repo);
+                    }
+                }
                 KeyCode::Enter | KeyCode::Char('i') if self.selected_entry().is_some() => {
                     self.page = TuiPage::InstallGuide;
                 }
@@ -768,6 +773,7 @@ impl GuidedTuiApp {
             Line::from(vec![
                 Span::styled("GitHub Link:   ", theme::label()),
                 Span::styled(entry.source.repo.clone(), theme::link()),
+                Span::styled("  (press 'o' to open)", theme::label()),
             ]),
             Line::from(vec![
                 Span::styled("Pinned Commit: ", theme::label()),
@@ -1165,6 +1171,15 @@ impl ShortRef for zerotsoa_core::registry::ApiV1Source {
     fn ref_short(&self) -> String {
         self.git_ref.chars().take(12).collect()
     }
+}
+
+fn open_url_detached(url: &str) {
+    let _ = std::process::Command::new("xdg-open")
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 fn truncate(s: &str, max_chars: usize) -> String {

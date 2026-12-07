@@ -11,7 +11,7 @@ use thiserror::Error;
 use crate::deploy::atomic_write_bytes;
 use crate::packages::PackageMap;
 use crate::paths::ZeroTsoaPaths;
-use crate::schema::{ConfigData, id_from_path, validate_config};
+use crate::schema::{ConfigData, Source, id_from_path, validate_config};
 use crate::taps::TapRegistry;
 
 const MAX_API_BYTES: u64 = 16 * 1024 * 1024;
@@ -628,6 +628,102 @@ pub fn build_index_from_local_configs(configs_dir: &Path) -> Result<ApiV1Index, 
         count: entries.len(),
         entries,
     })
+}
+
+/// Build a raw pinned file URL for GitHub, GitLab, or Codeberg repositories.
+pub fn raw_file_url(source: &Source, rel_path: &str) -> Option<String> {
+    let repo = source.repo.trim_end_matches('/').trim_end_matches(".git");
+    let clean_rel = rel_path.trim_start_matches('/');
+    if let Some(rest) = repo.strip_prefix("https://github.com/") {
+        return Some(format!(
+            "https://raw.githubusercontent.com/{rest}/{}/{clean_rel}",
+            source.git_ref
+        ));
+    }
+    if let Some(rest) = repo.strip_prefix("https://gitlab.com/") {
+        return Some(format!(
+            "https://gitlab.com/{rest}/-/raw/{}/{clean_rel}",
+            source.git_ref
+        ));
+    }
+    if let Some(rest) = repo.strip_prefix("https://codeberg.org/") {
+        return Some(format!(
+            "https://codeberg.org/{rest}/raw/commit/{}/{clean_rel}",
+            source.git_ref
+        ));
+    }
+    None
+}
+
+/// Fetch the pinned upstream README markdown text for `zerotsoa info --readme`.
+pub fn fetch_source_readme(source: &Source) -> Result<String, RegistryError> {
+    let readme = if source.readme.trim().is_empty() {
+        "README.md"
+    } else {
+        source.readme.trim()
+    };
+    let Some(url) = raw_file_url(source, readme) else {
+        return Err(RegistryError::NotFound(format!(
+            "unsupported git forge for raw README: {}",
+            source.repo
+        )));
+    };
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(20))
+        .user_agent(USER_AGENT)
+        .build();
+    let resp = agent.get(&url).call().map_err(|e| RegistryError::Http {
+        url: url.clone(),
+        message: e.to_string(),
+    })?;
+    let mut buf = Vec::new();
+    resp.into_reader()
+        .take(2 * 1024 * 1024)
+        .read_to_end(&mut buf)?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Check that a URL returns HTTP 2xx/3xx (used by `zerotsoa validate --network`).
+pub fn check_url_reachable(url: &str) -> Result<u16, RegistryError> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(15))
+        .user_agent(USER_AGENT)
+        .build();
+    match agent.head(url).call() {
+        Ok(resp) => Ok(resp.status()),
+        Err(ureq::Error::Status(405, _)) | Err(ureq::Error::Status(403, _)) => {
+            let resp = agent.get(url).call().map_err(|e| RegistryError::Http {
+                url: url.to_string(),
+                message: e.to_string(),
+            })?;
+            Ok(resp.status())
+        }
+        Err(e) => Err(RegistryError::Http {
+            url: url.to_string(),
+            message: e.to_string(),
+        }),
+    }
+}
+
+/// Download a remote file (up to 4 MiB) and return its lowercase SHA-256 hex digest
+/// (used by `zerotsoa validate --scripts`).
+pub fn fetch_url_sha256(url: &str) -> Result<String, RegistryError> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(20))
+        .user_agent(USER_AGENT)
+        .build();
+    let resp = agent.get(url).call().map_err(|e| RegistryError::Http {
+        url: url.to_string(),
+        message: e.to_string(),
+    })?;
+    let mut buf = Vec::new();
+    resp.into_reader()
+        .take(4 * 1024 * 1024)
+        .read_to_end(&mut buf)?;
+    Ok(sha256_hex(&buf))
 }
 
 #[cfg(test)]

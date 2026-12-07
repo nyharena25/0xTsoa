@@ -37,7 +37,8 @@ use zerotsoa_core::packages::{PackageMap, TranslatedPackage, parse_os_release};
 use zerotsoa_core::paths::ZeroTsoaPaths;
 use zerotsoa_core::publish::{build_config_draft, bump_manifest, discover_repo, slugify};
 use zerotsoa_core::registry::{
-    RegistryClient, RegistryError, SearchFilter, SearchSort, search_entries,
+    RegistryClient, RegistryError, SearchFilter, SearchSort, check_url_reachable,
+    fetch_source_readme, fetch_url_sha256, search_entries,
 };
 use zerotsoa_core::schema::{ConfigData, id_from_path, is_valid_slug, validate_config};
 use zerotsoa_core::taps::TapRegistry;
@@ -550,7 +551,13 @@ fn collect_config_files(configs_dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn run_validate(only: &[PathBuf], json_out: bool, quiet: bool) -> Result<ExitCode> {
+fn run_validate(
+    only: &[PathBuf],
+    check_scripts: bool,
+    check_network: bool,
+    json_out: bool,
+    quiet: bool,
+) -> Result<ExitCode> {
     let configs_dir = PathBuf::from("configs");
     let all_files = if configs_dir.is_dir() {
         collect_config_files(&configs_dir)
@@ -635,6 +642,53 @@ fn run_validate(only: &[PathBuf], json_out: bool, quiet: bool) -> Result<ExitCod
                             issue.message
                         );
                     }
+                }
+            }
+        }
+
+        if check_scripts {
+            if let Some(script) = data.install.as_ref().and_then(|i| i.script.as_ref()) {
+                match fetch_url_sha256(&script.url) {
+                    Ok(actual) if actual.eq_ignore_ascii_case(&script.sha256) => {}
+                    Ok(actual) => {
+                        eprintln!(
+                            "  x {}: install.script sha256 mismatch for {}: expected {}, got {}",
+                            file.display(),
+                            script.url,
+                            script.sha256,
+                            actual
+                        );
+                        errors += 1;
+                    }
+                    Err(e) => {
+                        eprintln!(
+                            "  x {}: could not fetch install.script {}: {e}",
+                            file.display(),
+                            script.url
+                        );
+                        errors += 1;
+                    }
+                }
+            }
+        }
+
+        if check_network {
+            if let Err(e) = check_url_reachable(&data.source.repo) {
+                eprintln!(
+                    "  x {}: source.repo unreachable ({}): {e}",
+                    file.display(),
+                    data.source.repo
+                );
+                errors += 1;
+            }
+            for shot in &data.screenshots {
+                if let Err(e) = check_url_reachable(&shot.url) {
+                    eprintln!(
+                        "  x {}: screenshot unreachable ({}): {e}",
+                        file.display(),
+                        shot.url
+                    );
+                    errors += 1;
                 }
             }
         }
@@ -754,6 +808,7 @@ fn run_search(
 fn run_info(
     registry_url: &str,
     id: &str,
+    show_readme: bool,
     show_steps: bool,
     offline: bool,
     json_out: bool,
@@ -800,12 +855,34 @@ fn run_info(
         Err(e) => return Err(e.into()),
     };
 
+    let readme_text = if show_readme {
+        if offline {
+            if !json_out {
+                eprintln!("! Offline mode active — cannot fetch remote README from {}.", cfg.source.repo);
+            }
+            None
+        } else {
+            match fetch_source_readme(&cfg.source) {
+                Ok(text) => Some(text),
+                Err(e) => {
+                    if !json_out {
+                        eprintln!("! Could not fetch README: {e}");
+                    }
+                    None
+                }
+            }
+        }
+    } else {
+        None
+    };
+
     if json_out {
         println!(
             "{}",
             serde_json::to_string_pretty(&serde_json::json!({
                 "index": meta,
-                "config": cfg
+                "config": cfg,
+                "readme": readme_text
             }))?
         );
         return Ok(ExitCode::SUCCESS);
@@ -852,6 +929,9 @@ fn run_info(
                 }
             }
         }
+    }
+    if let Some(readme) = readme_text {
+        println!("\n--- README ({}) ---\n{}", cfg.source.readme, readme);
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -2370,29 +2450,48 @@ fn run_ui(registry_url: &str, show_all: bool, offline: bool) -> Result<ExitCode>
             return Ok(ExitCode::FAILURE);
         }
     };
-    let lock = Lockfile::load(&paths)?;
 
-    match tui::run_guided_tui(
-        loaded.index,
-        host,
-        paths,
-        lock,
-        loaded.offline_notice,
-        !show_all,
-    )? {
-        tui::TuiAction::Quit => Ok(ExitCode::SUCCESS),
-        tui::TuiAction::Install { id, dry_run, link } => run_install(
-            registry_url,
-            &id,
-            InstallFlags {
-                dry_run,
-                link,
-                offline,
-                ..Default::default()
-            },
-        ),
-        tui::TuiAction::UninstallOne(id) => run_uninstall(Some(&id), false, false, false),
-        tui::TuiAction::UninstallAll => run_uninstall(None, true, false, false),
+    loop {
+        let lock = Lockfile::load(&paths)?;
+        let action = tui::run_guided_tui(
+            loaded.index.clone(),
+            host.clone(),
+            paths.clone(),
+            lock,
+            loaded.offline_notice.clone(),
+            !show_all,
+        )?;
+        match action {
+            tui::TuiAction::Quit => return Ok(ExitCode::SUCCESS),
+            tui::TuiAction::Install { id, dry_run, link } => {
+                let _ = run_install(
+                    registry_url,
+                    &id,
+                    InstallFlags {
+                        dry_run,
+                        link,
+                        offline,
+                        ..Default::default()
+                    },
+                )?;
+            }
+            tui::TuiAction::UninstallOne(id) => {
+                let _ = run_uninstall(Some(&id), false, false, false)?;
+            }
+            tui::TuiAction::UninstallAll => {
+                let _ = run_uninstall(None, true, false, false)?;
+            }
+        }
+
+        print!("\nPress Enter to return to 0xTsoa TUI (or type 'q' + Enter to quit): ");
+        let _ = io::stdout().flush();
+        let mut buf = String::new();
+        if io::stdin().read_line(&mut buf).is_err() {
+            return Ok(ExitCode::SUCCESS);
+        }
+        if matches!(buf.trim().to_ascii_lowercase().as_str(), "q" | "quit") {
+            return Ok(ExitCode::SUCCESS);
+        }
     }
 }
 
@@ -2461,10 +2560,10 @@ fn main() -> Result<ExitCode> {
 
         Commands::Info {
             id,
+            readme,
             steps,
             offline,
-            ..
-        } => run_info(&cli.registry, &id, steps, offline, cli.json),
+        } => run_info(&cli.registry, &id, readme, steps, offline, cli.json),
 
         Commands::Filter {
             wm,
@@ -2627,10 +2726,19 @@ fn main() -> Result<ExitCode> {
             cli.json,
         ),
 
-        Commands::Validate { only, .. }
+        Commands::Validate {
+            scripts,
+            network,
+            only,
+        }
         | Commands::Registry {
-            action: RegistryAction::Validate { only, .. },
-        } => run_validate(&only, cli.json, cli.quiet),
+            action:
+                RegistryAction::Validate {
+                    scripts,
+                    network,
+                    only,
+                },
+        } => run_validate(&only, scripts, network, cli.json, cli.quiet),
 
         Commands::Registry {
             action: RegistryAction::CompatBot { markdown, only },

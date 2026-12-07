@@ -256,6 +256,16 @@ impl CompactSearchApp {
                     self.view = SearchView::List;
                 }
                 KeyCode::Char('q') => return Some(SearchOutcome::Quit),
+                KeyCode::Char('o') => {
+                    if let Some(entry) = self.selected_entry() {
+                        let _ = std::process::Command::new("xdg-open")
+                            .arg(&entry.source.repo)
+                            .stdin(std::process::Stdio::null())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .spawn();
+                    }
+                }
                 KeyCode::Enter | KeyCode::Char('i') => {
                     if let Some(entry) = self.selected_entry() {
                         return Some(SearchOutcome::Install(entry.id.clone()));
@@ -530,6 +540,7 @@ impl CompactSearchApp {
             Line::from(vec![
                 Span::styled("GitHub / Repo: ", theme::label()),
                 Span::styled(entry.source.repo.clone(), theme::link()),
+                Span::styled("  ('o' open)", theme::label()),
             ]),
             Line::from(vec![
                 Span::styled("Compatibility: ", theme::label()),
