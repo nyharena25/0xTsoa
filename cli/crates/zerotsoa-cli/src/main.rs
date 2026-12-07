@@ -1,6 +1,8 @@
+mod banner;
+
 use std::collections::HashMap;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -57,6 +59,10 @@ struct Cli {
     /// Disable ANSI colors (also honors NO_COLOR)
     #[arg(long, global = true)]
     no_color: bool,
+
+    /// Skip the launch 0xTsoa BD-Brick banner animation
+    #[arg(long, global = true, env = "ZEROTSOA_NO_ANIM")]
+    no_anim: bool,
 
     /// Override registry origin URL (supports https:// and file://)
     #[arg(long, global = true, env = "SITE_URL", default_value = "https://0xtsoa.dev")]
@@ -328,6 +334,9 @@ enum Commands {
 
     /// Generate shell completion scripts
     Completions { shell: CompletionShell },
+
+    /// Preview the 0xTsoa BD-Brick terminal banner and animation
+    Banner,
 
     /// Maintainer and CI registry commands (replaces scripts/*.ts)
     Registry {
@@ -1956,6 +1965,23 @@ fn run_compat(
 
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
+    let effective_no_color = cli.no_color || std::env::var_os("NO_COLOR").is_some();
+
+    let suppress_banner = cli.json
+        || cli.quiet
+        || matches!(
+            cli.command,
+            Some(
+                Commands::Completions { .. }
+                    | Commands::Banner
+                    | Commands::Bundle {
+                        action: BundleAction::Export
+                    }
+            )
+        );
+    if !suppress_banner && io::stdout().is_terminal() {
+        let _ = banner::play_launch_animation(effective_no_color, cli.no_anim);
+    }
 
     let Some(command) = cli.command else {
         println!("Launch `zerotsoa ui` for the full terminal interface (Phase D), or `zerotsoa --help` for all commands.");
@@ -2154,6 +2180,11 @@ fn main() -> Result<ExitCode> {
                 CompletionShell::Elvish => Shell::Elvish,
             };
             generate(s, &mut cmd, "zerotsoa", &mut std::io::stdout());
+            Ok(ExitCode::SUCCESS)
+        }
+
+        Commands::Banner => {
+            banner::play_launch_animation(effective_no_color, cli.no_anim)?;
             Ok(ExitCode::SUCCESS)
         }
 
