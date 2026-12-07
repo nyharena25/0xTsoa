@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "source": {
+    "repo": "https://github.com/alice/dots",
+    "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "cases": [
+    {
+      "command": "# Manual note for the reader",
+      "expectedKinds": ["note"]
+    },
+    {
+      "command": "sudo pacman -S --needed hyprland waybar",
+      "expectedKinds": ["package"]
+    },
+    {
+      "command": "yay -S --needed hyprpicker",
+      "expectedKinds": ["package"]
+    },
+    {
+      "command": "git clone --filter=blob:none https://github.com/alice/dots ~/dots",
+      "expectedKinds": ["clone"]
+    },
+    {
+      "command": "cp -r ~/dots/hypr ~/.config/",
+      "expectedKinds": ["copy"]
+    },
+    {
+      "command": "echo \"source = ~/.config/hypr/theme.conf\" >> ~/.config/hypr/hyprland.conf",
+      "expectedKinds": ["append"]
+    },
+    {
+      "command": "./setup install",
+      "expectedKinds": ["upstream"]
+    },
+    {
+      "command": "sudo cp -r themes/cat /usr/share/grub/themes/",
+      "expectedKinds": ["system"]
+    },
+    {
+      "command": "hyprctl reload",
+      "expectedKinds": ["reload"]
+    },
+    {
+      "command": "chmod +x ~/.config/bspwm/bspwmrc",
+      "expectedKinds": ["exec"]
+    },
+    {
+      "command": "reboot",
+      "expectedKinds": ["note"]
+    }
+  ]
+}

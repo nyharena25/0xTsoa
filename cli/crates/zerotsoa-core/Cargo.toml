@@ -1,0 +1,19 @@
+[package]
+name = "zerotsoa-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+description = "Core pure-Rust library for the zerotsoa Linux desktop configuration manager."
+
+[dependencies]
+blake3.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

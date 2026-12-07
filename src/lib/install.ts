@@ -62,8 +62,58 @@ function actionToShell(a: InstallAction): string {
   }
 }
 
+/** Effective install steps: explicit `install.steps`, or synthesized from Schema v1.1 `deploy`. */
+export function effectiveInstallSteps(data: ConfigData): { id: 'deps' | 'dotfiles' | 'reload'; title: string; commands: string[] }[] {
+  if (data.install?.steps.length) return data.install.steps;
+  const deploy = data.deploy;
+  if (!deploy?.mappings.length) return [];
+
+  const steps: { id: 'deps' | 'dotfiles' | 'reload'; title: string; commands: string[] }[] = [];
+  const repoSlug = data.source.repo.replace(/\/+$/, '').split('/').pop()?.replace(/\.git$/, '') || 'source';
+  const depsCommands: string[] = [];
+  const commonPkgs = [...(deploy.packages?.common ?? []), ...(deploy.packages?.arch ?? [])];
+  if (commonPkgs.length) depsCommands.push(`sudo pacman -S --needed ${commonPkgs.join(' ')}`);
+  if (deploy.packages?.aur?.length) depsCommands.push(`yay -S --needed ${deploy.packages.aur.join(' ')}`);
+  depsCommands.push(`git clone --filter=blob:none ${data.source.repo} ${repoSlug}`);
+  depsCommands.push(`git -C ${repoSlug} checkout {{ref}}`);
+  steps.push({ id: 'deps', title: 'Install dependencies and fetch source', commands: depsCommands });
+
+  const dotfileCommands: string[] = [];
+  for (const m of deploy.mappings) {
+    dotfileCommands.push(`cp -r ${repoSlug}/${m.from} ${m.to}`);
+    if (m.executable) dotfileCommands.push(`chmod +x ${m.to}`);
+  }
+  steps.push({ id: 'dotfiles', title: 'Deploy dotfiles', commands: dotfileCommands });
+
+  if (deploy.reload?.length) {
+    steps.push({ id: 'reload', title: 'Reload desktop session', commands: [...deploy.reload] });
+  }
+  return steps;
+}
+
 function allStepsActions(data: ConfigData): InstallAction[] {
-  return (data.install?.steps ?? []).flatMap((step) => step.commands.flatMap((cmd) => classifyCommand(cmd, data)));
+  return effectiveInstallSteps(data).flatMap((step) => step.commands.flatMap((cmd) => classifyCommand(cmd, data)));
+}
+
+export type InstallTier = 1 | 2 | 3;
+
+/**
+ * Execution tier for zerotsoa CLI (docs/SAFE-DEPLOYMENT.md):
+ *  - 1: Native declarative (`deploy` block, or pure package/clone/copy/append/reload/note steps)
+ *  - 2: Structured hybrid (also runs reviewed `exec` or `system` commands)
+ *  - 3: Opaque upstream installer (`install.script` or `./install.sh` / `make install`)
+ *  - null: Reading list or manual-only setup
+ */
+export function installTier(data: ConfigData): InstallTier | null {
+  if (data.deploy?.mappings.length) return 1;
+  const steps = effectiveInstallSteps(data);
+  if (!steps.length) return null;
+  const actions = allStepsActions(data);
+  const nonNote = actions.filter((a) => a.kind !== 'note');
+  if (!nonNote.length) return null;
+  if (data.install?.script || nonNote.some((a) => a.kind === 'upstream')) return 3;
+  if (nonNote.some((a) => a.kind === 'system' || (a.kind === 'exec' && !NO_LASTING_EFFECT_RE.test(a.command)))) return 2;
+  return 1;
 }
 
 /** One line of the plain-language summary at the top of a generated install.sh. */
@@ -96,9 +146,9 @@ function describeAction(a: InstallAction): string {
  * whatever the distro ships, so their installer must not claim the pinned commit.
  */
 export function usesPinnedSource(data: ConfigData): boolean {
-  if (data.install?.script) return true;
+  if (data.install?.script || data.deploy?.mappings.length) return true;
   const repo = normalizeRepoUrl(data.source.repo);
-  return (data.install?.steps ?? []).some((step) =>
+  return effectiveInstallSteps(data).some((step) =>
     step.commands.some((cmd) =>
       classifyCommand(cmd, data).some((a) => a.kind === 'clone' && a.args.split(/\s+/).some((w) => /^(?:https?:\/\/|git@)/.test(w) && normalizeRepoUrl(w) === repo)),
     ),
@@ -131,7 +181,7 @@ export function installImpact(data: ConfigData): InstallImpact {
   const userPath = (p: string | null) => {
     if (p && /^(~|\$HOME)\//.test(p) && !impact.userPaths.includes(p)) impact.userPaths.push(p);
   };
-  for (const step of data.install?.steps ?? []) {
+  for (const step of effectiveInstallSteps(data)) {
     for (const cmd of step.commands) {
       for (const a of classifyCommand(cmd, data)) {
         if (a.kind === 'package') (a.aur ? impact.aurPackages : impact.packages).push(...a.packages);
@@ -159,14 +209,14 @@ export type InstallDifficulty = 'manual' | 'easy' | 'moderate' | 'advanced';
  * null for entries without install steps (Lists & guides).
  */
 export function installDifficulty(data: ConfigData): InstallDifficulty | null {
-  const steps = data.install?.steps ?? [];
+  const steps = effectiveInstallSteps(data);
   if (!steps.length) return null;
   const impact = installImpact(data);
   if (data.install?.script || impact.aurPackages.length || impact.upstreamCommands.length || impact.systemCommands.length) {
     return 'advanced';
   }
   if (impact.packages.length || impact.execCommands.length) return 'moderate';
-  const deploys = steps.some((step) =>
+  const deploys = Boolean(data.deploy?.mappings.length) || steps.some((step) =>
     step.commands.some((cmd) => classifyCommand(cmd, data).some((a) => a.kind === 'copy' || a.kind === 'append')),
   );
   return deploys ? 'easy' : 'manual';
@@ -280,7 +330,7 @@ export function buildInstallScript(data: ConfigData, id = 'setup'): string {
   const pinned = usesPinnedSource(data);
   const usesUpstream = allStepsActions(data).some((a) => a.kind === 'upstream');
   const slug = id.replaceAll('/', '-').replace(/[^\w.-]/g, '');
-  const allSteps = data.install?.steps ?? [];
+  const allSteps = effectiveInstallSteps(data);
   const total = allSteps.length;
   // Comment lines: newlines removed, so nothing in a config value can end the comment.
   const c = (s: string) => stripNewlines(s);

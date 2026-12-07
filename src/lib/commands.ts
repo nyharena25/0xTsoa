@@ -4,7 +4,7 @@
  * install-step lint (install-lint.ts) all use this one classification. No `?raw` imports here,
  * so plain Node scripts (the validator, the issue bot) can load it.
  */
-import type { ConfigData } from './schema';
+import { SESSION_RELOAD_RES, type ConfigData } from './schema';
 import { splitOnAnd, stripShellComment } from './strings';
 
 /** Config text inside a generated comment or quoted line: newlines would end it. */
@@ -41,18 +41,7 @@ export type InstallAction =
   | { kind: 'reload'; command: string }
   | { kind: 'exec'; command: string };
 
-/** Commands that talk to a running compositor or desktop session through its IPC socket or D-Bus. */
-const SESSION_RELOAD_RES = [
-  /^hyprctl\s+reload\b/,
-  /^swaymsg\s+reload\b/,
-  /^i3-msg\s+(?:reload|restart)\b/,
-  /^bspc\s+wm\s+-r\b/,
-  /^awesome-client\b/,
-  /^qdbus\b.*\breconfigure\b/,
-  /^niri\s+msg\b/,
-  /^herbstclient\s+reload\b/,
-  /^qtile\s+cmd-obj\b.*\breload/,
-];
+// SESSION_RELOAD_RES is shared from ./schema so deploy.reload and command classification stay in sync.
 
 function packageNames(rest: string): string[] {
   return stripShellComment(rest)
