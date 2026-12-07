@@ -6,6 +6,7 @@
 
 pub mod archive;
 pub mod commands;
+pub mod compat;
 pub mod deploy;
 pub mod github;
 pub mod lint;

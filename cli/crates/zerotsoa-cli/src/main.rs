@@ -10,6 +10,9 @@ use clap_complete::{Shell, generate};
 use walkdir::WalkDir;
 use zerotsoa_core::archive::fetch_and_extract_source;
 use zerotsoa_core::commands::{InstallAction, classify_command};
+use zerotsoa_core::compat::{
+    CompatLevel, HostProfile, detect_host_profile, evaluate_full_config, evaluate_index_entry,
+};
 use zerotsoa_core::deploy::{
     ConflictPolicy, DeployStrategy, PlannedFileState, TransactionLog, atomic_write_bytes,
     deploy_mappings, expand_deploy_mappings, find_incomplete_transactions, plan_mappings,
@@ -60,7 +63,7 @@ struct Cli {
     registry: String,
 
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -82,6 +85,16 @@ impl From<SortArg> for SearchSort {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
+    /// Launch the interactive beginner-friendly terminal interface
+    #[command(visible_alias = "tui")]
+    Ui {
+        /// Show all setups instead of filtering to compatible OS setups by default
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        offline: bool,
+    },
+
     /// Search indexed desktop configurations
     Search {
         query: Option<String>,
@@ -106,6 +119,44 @@ enum Commands {
         readme: bool,
         #[arg(long)]
         steps: bool,
+        #[arg(long)]
+        offline: bool,
+    },
+
+    /// Filter configurations by type, WM, distro, style, or OS compatibility
+    Filter {
+        #[arg(long)]
+        wm: Option<String>,
+        #[arg(long = "type", visible_alias = "category")]
+        category: Option<String>,
+        #[arg(long)]
+        distro: Option<String>,
+        #[arg(long)]
+        style: Option<String>,
+        /// Show only setups compatible with this laptop/OS
+        #[arg(long)]
+        compatible: bool,
+        #[arg(long, value_enum, default_value_t = SortArg::Votes)]
+        sort: SortArg,
+        #[arg(long)]
+        offline: bool,
+    },
+
+    /// Directly add (install) a configuration by <author>/<slug>
+    Add {
+        id: String,
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+        #[arg(long)]
+        force: bool,
+        #[arg(short = 'y', long, env = "OXTSOA_YES")]
+        yes: bool,
+        #[arg(long)]
+        link: bool,
+        #[arg(long)]
+        skip_packages: bool,
+        #[arg(long = "ref")]
+        git_ref: Option<String>,
         #[arg(long)]
         offline: bool,
     },
@@ -145,13 +196,44 @@ enum Commands {
         yes: bool,
     },
 
-    /// Remove an installed configuration and restore prior files
+    /// Remove an installed configuration directly and restore prior files
     Remove {
         id: String,
         #[arg(short = 'n', long)]
         dry_run: bool,
         #[arg(short = 'y', long, env = "OXTSOA_YES")]
         yes: bool,
+    },
+
+    /// Uninstall installed ricing (one-by-one interactively, a specific id, or --all)
+    Uninstall {
+        id: Option<String>,
+        /// Uninstall every ricing setup installed via zerotsoa
+        #[arg(long)]
+        all: bool,
+        #[arg(short = 'n', long)]
+        dry_run: bool,
+        #[arg(short = 'y', long, env = "OXTSOA_YES")]
+        yes: bool,
+    },
+
+    /// Show all currently installed ricing setups
+    #[command(visible_alias = "list")]
+    Installed,
+
+    /// Detect this laptop's OS and check setup compatibility
+    #[command(visible_alias = "check-compat")]
+    Compat {
+        /// Optional configuration <author>/<slug> for a deep package & OS check
+        id: Option<String>,
+        /// Simulate another distro (e.g. arch, fedora, ubuntu, nixos)
+        #[arg(long)]
+        distro: Option<String>,
+        /// Only display compatible setups when checking the full registry
+        #[arg(long)]
+        only_compatible: bool,
+        #[arg(long)]
+        offline: bool,
     },
 
     /// Switch active desktop configuration cleanly
@@ -1613,10 +1695,279 @@ fn run_publish(
     Ok(ExitCode::SUCCESS)
 }
 
+fn run_filter(
+    registry_url: &str,
+    filter: SearchFilter,
+    only_compatible: bool,
+    offline: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let host = detect_host_profile();
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(offline)?;
+    let mut hits = search_entries(&index, &filter);
+    if only_compatible {
+        hits.retain(|e| evaluate_index_entry(&host, e).level.is_usable());
+    }
+
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&hits)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    if hits.is_empty() {
+        println!("No matching configurations found.");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    println!("OS: {}", host.os_version_label());
+    println!("{}\n", host.description_line());
+    println!(
+        "{:<4} {:<30} | {:<12} | {:<10} | DESCRIPTION",
+        " ", "NAME", "TYPE", "START DATE"
+    );
+    for e in &hits {
+        let name = if e.name.len() > 28 {
+            format!("{}...", &e.name[..25])
+        } else {
+            e.name.clone()
+        };
+        let desc = if e.summary.len() > 54 {
+            format!("{}...", &e.summary[..51])
+        } else {
+            e.summary.clone()
+        };
+        println!(
+            "[ ]  {:<30} | {:<12} | {:<10} | {}",
+            name, e.category, e.updated_at, desc
+        );
+    }
+    println!(
+        "\n{} setup(s){}.",
+        hits.len(),
+        if only_compatible {
+            format!(" compatible with {}", host.os_version_label())
+        } else {
+            String::new()
+        }
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_uninstall(id: Option<&str>, all: bool, dry_run: bool, yes: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let lock = Lockfile::load(&paths)?;
+    if lock.entries.is_empty() {
+        println!("No ricing setups are currently installed via zerotsoa.");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    if let Some(target) = id {
+        return run_remove(target, dry_run, yes);
+    }
+
+    let installed_ids: Vec<String> = lock.entries.keys().cloned().collect();
+    if all {
+        println!("Installed setups to uninstall ({}):", installed_ids.len());
+        for entry_id in &installed_ids {
+            println!("  - {entry_id}");
+        }
+        if dry_run {
+            println!("\nDry run: nothing was changed.");
+            return Ok(ExitCode::SUCCESS);
+        }
+        if !confirm_prompt(
+            &format!("Uninstall ALL {} installed setup(s) and restore prior files?", installed_ids.len()),
+            yes,
+        ) {
+            println!("Cancelled. Nothing was changed.");
+            return Ok(ExitCode::SUCCESS);
+        }
+        for entry_id in &installed_ids {
+            let code = run_remove(entry_id, false, true)?;
+            if code != ExitCode::SUCCESS {
+                return Ok(code);
+            }
+        }
+        println!("Uninstalled all {} setup(s).", installed_ids.len());
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    // One-by-one interactive uninstaller
+    println!("Interactive uninstall ({} installed setup(s)):", installed_ids.len());
+    for entry_id in &installed_ids {
+        if dry_run {
+            println!("  [dry-run] Would prompt to uninstall {entry_id}");
+            continue;
+        }
+        print!("  Uninstall '{entry_id}'? [y]es / [n]o / [q]uit: ");
+        let _ = io::stdout().flush();
+        let mut line = String::new();
+        if io::stdin().read_line(&mut line).is_err() {
+            break;
+        }
+        match line.trim().to_ascii_lowercase().as_str() {
+            "y" | "yes" => {
+                let code = run_remove(entry_id, false, true)?;
+                if code != ExitCode::SUCCESS {
+                    return Ok(code);
+                }
+            }
+            "q" | "quit" => {
+                println!("Stopped.");
+                break;
+            }
+            _ => {
+                println!("  Kept {entry_id}.");
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_compat(
+    registry_url: &str,
+    id: Option<&str>,
+    distro_override: Option<&str>,
+    only_compatible: bool,
+    offline: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let host = match distro_override {
+        Some(d) => HostProfile::simulated(d, &detect_host_profile().display_server),
+        None => detect_host_profile(),
+    };
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(offline)?;
+    let pkg_map = client.fetch_packages(offline).ok();
+
+    if let Some(target) = id {
+        let Some(meta) = index
+            .entries
+            .iter()
+            .find(|e| e.id.eq_ignore_ascii_case(target))
+        else {
+            eprintln!("Configuration '{target}' not found in registry.");
+            return Ok(ExitCode::FAILURE);
+        };
+        let cfg = client.fetch_config_verified(&meta.id, Some(&meta.config_sha256), offline)?;
+        let report = evaluate_full_config(&host, &meta.id, &cfg, pkg_map.as_ref());
+
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "host": host,
+                    "report": report
+                }))?
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
+
+        println!("OS: {}", host.os_version_label());
+        println!("{}\n", host.description_line());
+        println!("Setup:  {} ({})", cfg.name, meta.id);
+        println!("Status: {}", report.level.label());
+        println!("Repo:   {}", cfg.source.repo);
+        println!("\nCompatibility checks:");
+        for r in &report.reasons {
+            println!("  - {r}");
+        }
+        return Ok(if report.level == CompatLevel::Incompatible {
+            ExitCode::from(3)
+        } else {
+            ExitCode::SUCCESS
+        });
+    }
+
+    let mut reports = Vec::new();
+    for entry in &index.entries {
+        let r = evaluate_index_entry(&host, entry);
+        if !only_compatible || r.level.is_usable() {
+            reports.push((entry, r));
+        }
+    }
+
+    let compat_count = reports
+        .iter()
+        .filter(|(_, r)| r.level == CompatLevel::Compatible)
+        .count();
+    let partial_count = reports
+        .iter()
+        .filter(|(_, r)| r.level == CompatLevel::Partial)
+        .count();
+    let incompat_count = reports
+        .iter()
+        .filter(|(_, r)| r.level == CompatLevel::Incompatible)
+        .count();
+
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "host": host,
+                "counts": {
+                    "compatible": compat_count,
+                    "partial": partial_count,
+                    "incompatible": incompat_count
+                },
+                "reports": reports.iter().map(|(_, r)| r).collect::<Vec<_>>()
+            }))?
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    println!("OS: {}", host.os_version_label());
+    println!("{}\n", host.description_line());
+    println!(
+        "Compatibility summary ({} entries): {} compatible · {} partial · {} incompatible\n",
+        reports.len(),
+        compat_count,
+        partial_count,
+        incompat_count
+    );
+    println!("{:<12} {:<34} {:<12} REASON", "STATUS", "ID", "TYPE");
+    for (entry, r) in reports.iter().take(40) {
+        let reason = r.reasons.first().map(String::as_str).unwrap_or("");
+        println!(
+            "{:<12} {:<34} {:<12} {}",
+            r.level.label(),
+            entry.id,
+            entry.category,
+            reason
+        );
+    }
+    if reports.len() > 40 {
+        println!("\n... and {} more (use `zerotsoa filter --compatible` or `--json`).", reports.len() - 40);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
 
-    match cli.command {
+    let Some(command) = cli.command else {
+        println!("Launch `zerotsoa ui` for the full terminal interface (Phase D), or `zerotsoa --help` for all commands.");
+        return Ok(ExitCode::SUCCESS);
+    };
+
+    match command {
+        Commands::Ui { .. } => {
+            println!("Interactive guided terminal UI (`zerotsoa ui`) lands in Phase D (see Phase plan).");
+            Ok(ExitCode::SUCCESS)
+        }
+
         Commands::Search {
             query,
             wm,
@@ -1646,7 +1997,40 @@ fn main() -> Result<ExitCode> {
             ..
         } => run_info(&cli.registry, &id, steps, offline, cli.json),
 
-        Commands::Install {
+        Commands::Filter {
+            wm,
+            category,
+            distro,
+            style,
+            compatible,
+            sort,
+            offline,
+        } => run_filter(
+            &cli.registry,
+            SearchFilter {
+                query: None,
+                wm,
+                distro,
+                style,
+                category,
+                sort: sort.into(),
+            },
+            compatible,
+            offline,
+            cli.json,
+        ),
+
+        Commands::Add {
+            id,
+            dry_run,
+            force,
+            yes,
+            link,
+            skip_packages,
+            git_ref,
+            offline,
+        }
+        | Commands::Install {
             id,
             dry_run,
             force,
@@ -1678,6 +2062,29 @@ fn main() -> Result<ExitCode> {
         } => run_update(&cli.registry, id.as_deref(), all, dry_run, force, yes, cli.json),
 
         Commands::Remove { id, dry_run, yes } => run_remove(&id, dry_run, yes),
+
+        Commands::Uninstall {
+            id,
+            all,
+            dry_run,
+            yes,
+        } => run_uninstall(id.as_deref(), all, dry_run, yes),
+
+        Commands::Installed => run_status(cli.json),
+
+        Commands::Compat {
+            id,
+            distro,
+            only_compatible,
+            offline,
+        } => run_compat(
+            &cli.registry,
+            id.as_deref(),
+            distro.as_deref(),
+            only_compatible,
+            offline,
+            cli.json,
+        ),
 
         Commands::Switch { id, dry_run, yes } => {
             run_switch(&cli.registry, &id, dry_run, yes, cli.json)
