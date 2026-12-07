@@ -1,0 +1,54 @@
+name: PR Ownership Check
+
+# Reports whether the author of a PR changing configs/** owns source.repo (or is a public member
+# of the owning GitHub organization), giving `zerotsoa publish` PRs ownership parity with issue-to-pr.
+on:
+  pull_request:
+    branches:
+      - dev
+    paths:
+      - 'configs/**'
+
+permissions:
+  contents: read
+
+jobs:
+  ownership:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Check repository ownership for changed configs
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.base_ref }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mapfile -t changed < <(git diff --name-only --diff-filter=ACMR "origin/${BASE_REF}...HEAD" -- 'configs/**/*.json' 'configs/*/*.json')
+          if [ "${#changed[@]}" -eq 0 ]; then
+            echo "No changed config files."
+            exit 0
+          fi
+          npx tsx -e '
+            import fs from "node:fs";
+            import { checkOwnership, publicMemberFromEnv } from "./scripts/ownership";
+            const author = process.env.PR_AUTHOR || "";
+            const files = process.argv.slice(1);
+            for (const file of files) {
+              const cfg = JSON.parse(fs.readFileSync(file, "utf-8"));
+              const res = await checkOwnership(cfg.source.repo, author, publicMemberFromEnv);
+              console.log(`${res.owns ? "✓ OWNER_VERIFIED" : "ℹ COMMUNITY_SUBMISSION"} ${file}: ${res.reason}`);
+            }
+          ' -- "${changed[@]}"

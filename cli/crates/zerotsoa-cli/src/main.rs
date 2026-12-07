@@ -11,8 +11,12 @@ use walkdir::WalkDir;
 use zerotsoa_core::archive::fetch_and_extract_source;
 use zerotsoa_core::commands::{InstallAction, classify_command};
 use zerotsoa_core::deploy::{
-    ConflictPolicy, DeployStrategy, PlannedFileState, TransactionLog, deploy_mappings,
-    expand_deploy_mappings, plan_mappings, rollback_transaction,
+    ConflictPolicy, DeployStrategy, PlannedFileState, TransactionLog, atomic_write_bytes,
+    deploy_mappings, expand_deploy_mappings, plan_mappings, rollback_transaction,
+};
+use zerotsoa_core::github::{
+    DEFAULT_UPSTREAM_OWNER, DEFAULT_UPSTREAM_REPO, GithubClient, GithubError, clear_token,
+    poll_device_token, request_device_code, resolve_token, save_token,
 };
 use zerotsoa_core::lint::{LintSeverity, lint_install_steps};
 use zerotsoa_core::lockfile::{
@@ -20,6 +24,7 @@ use zerotsoa_core::lockfile::{
 };
 use zerotsoa_core::packages::{PackageMap, TranslatedPackage, parse_os_release};
 use zerotsoa_core::paths::ZeroTsoaPaths;
+use zerotsoa_core::publish::{build_config_draft, bump_manifest, discover_repo, slugify};
 use zerotsoa_core::registry::{
     RegistryClient, RegistryError, SearchFilter, SearchSort, search_entries,
 };
@@ -206,6 +211,17 @@ enum Commands {
         path: PathBuf,
         #[arg(long)]
         repo: Option<String>,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        summary: Option<String>,
+        #[arg(long, default_value = "minimalist")]
+        style: String,
+        #[arg(long = "distro", num_args = 1..)]
+        distros: Vec<String>,
+        /// Save generated config to .0xtsoa.json for repeatable --bump updates
+        #[arg(long)]
+        save_manifest: bool,
         #[arg(long)]
         bump: bool,
         #[arg(short = 'n', long)]
@@ -1167,6 +1183,232 @@ fn run_bundle(registry_url: &str, action: BundleAction, json_out: bool) -> Resul
     }
 }
 
+fn utc_today() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    // Civil date from Unix days (Howard Hinnant algorithm, zero external crate needed)
+    let z = (secs / 86_400) as i64 + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}")
+}
+
+fn run_login(with_token: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+
+    let token = if with_token {
+        let mut buf = String::new();
+        io::stdin().read_line(&mut buf)?;
+        let tok = buf.trim().to_string();
+        if tok.is_empty() {
+            eprintln!("No token received on stdin.");
+            return Ok(ExitCode::from(4));
+        }
+        tok
+    } else {
+        let client_id = match std::env::var("ZEROTSOA_GITHUB_CLIENT_ID") {
+            Ok(v) if !v.trim().is_empty() => v,
+            _ => {
+                eprintln!("{}", GithubError::MissingClientId);
+                return Ok(ExitCode::from(4));
+            }
+        };
+        let device = request_device_code(&client_id)?;
+        println!(
+            "Open {} and enter code: {}",
+            device.verification_uri, device.user_code
+        );
+        println!("Waiting for GitHub authorization...");
+        poll_device_token(&client_id, &device)?
+    };
+
+    let client = GithubClient::new(token.clone());
+    let user = client.whoami()?;
+    save_token(&paths, &token, Some(user.login.clone()))?;
+    println!(
+        "Authenticated as @{} (saved with 0600 permissions to {}).",
+        user.login,
+        paths.credentials_file().display()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_logout() -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    if clear_token(&paths)? {
+        println!("Removed stored GitHub credentials.");
+    } else {
+        println!("No stored GitHub credentials found.");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_whoami(json_out: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(token) = resolve_token(&paths) else {
+        eprintln!("{}", GithubError::NotAuthenticated);
+        return Ok(ExitCode::from(4));
+    };
+    let user = GithubClient::new(token).whoami()?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&user)?);
+    } else {
+        println!("@{}", user.login);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_publish(
+    path: &Path,
+    repo_override: Option<&str>,
+    name: Option<String>,
+    summary: Option<String>,
+    style: String,
+    distros: Vec<String>,
+    save_manifest: bool,
+    bump: bool,
+    dry_run: bool,
+    via_issue: bool,
+    yes: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+
+    let discovered = discover_repo(path, repo_override)?;
+    let manifest_path = discovered.repo_root.join(".0xtsoa.json");
+
+    let (slug, cfg) = if bump && manifest_path.is_file() {
+        let updated = bump_manifest(&manifest_path, &discovered)?;
+        let s = slugify(&discovered.repo_name);
+        (s, updated)
+    } else {
+        build_config_draft(
+            &discovered,
+            name,
+            summary,
+            distros,
+            style,
+            &utc_today(),
+        )?
+    };
+
+    // Local CI-parity validation BEFORE touching GitHub
+    let schema_errors = validate_config(&cfg, Some(&cfg.author.github));
+    let lint_issues = lint_install_steps(&cfg);
+    let lint_errors: Vec<_> = lint_issues
+        .iter()
+        .filter(|i| i.severity == LintSeverity::Error)
+        .collect();
+
+    if !schema_errors.is_empty() || !lint_errors.is_empty() {
+        for err in &schema_errors {
+            eprintln!("  x [schema] {err}");
+        }
+        for issue in &lint_errors {
+            eprintln!("  x [{}] {}: {}", issue.rule, issue.step, issue.message);
+        }
+        return Ok(ExitCode::FAILURE);
+    }
+
+    if save_manifest {
+        let body = format!("{}\n", serde_json::to_string_pretty(&cfg)?);
+        atomic_write_bytes(&manifest_path, body.as_bytes(), 0o644)?;
+        if !json_out {
+            println!("Saved repeatable manifest to {}", manifest_path.display());
+        }
+    }
+
+    let target_file = format!("configs/{}/{slug}.json", cfg.author.github);
+    if dry_run {
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "dryRun": true,
+                    "targetBranch": "dev",
+                    "filePath": target_file,
+                    "config": cfg
+                }))?
+            );
+        } else {
+            println!("[dry-run] Validated entry -> {target_file} (PR base: dev)");
+            println!("{}", serde_json::to_string_pretty(&cfg)?);
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let Some(token) = resolve_token(&paths) else {
+        eprintln!("{}", GithubError::NotAuthenticated);
+        return Ok(ExitCode::from(4));
+    };
+
+    let upstream_owner =
+        std::env::var("REPO_OWNER").unwrap_or_else(|_| DEFAULT_UPSTREAM_OWNER.to_string());
+    let upstream_repo =
+        std::env::var("REPO_NAME").unwrap_or_else(|_| DEFAULT_UPSTREAM_REPO.to_string());
+
+    if !confirm_prompt(
+        &format!(
+            "Publish {} ({target_file}) to {upstream_owner}/{upstream_repo} (base: dev)?",
+            cfg.name
+        ),
+        yes,
+    ) {
+        println!("Cancelled. Nothing was submitted.");
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let gh = GithubClient::new(token);
+    if via_issue {
+        let (number, url) = gh.open_submission_issue(&upstream_owner, &upstream_repo, &slug, &cfg)?;
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "ok": true,
+                    "viaIssue": true,
+                    "issueNumber": number,
+                    "url": url
+                }))?
+            );
+        } else {
+            println!("Opened submission issue #{number}: {url}");
+        }
+    } else {
+        let pr = gh.open_registry_pr(&upstream_owner, &upstream_repo, &slug, &cfg)?;
+        if json_out {
+            println!("{}", serde_json::to_string_pretty(&pr)?);
+        } else {
+            println!(
+                "Opened PR #{} against {}: {} ({})",
+                pr.number, pr.base, pr.url, pr.file_path
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
 
@@ -1234,6 +1476,39 @@ fn main() -> Result<ExitCode> {
         Commands::Rollback { tx_id, dry_run, .. } => run_rollback(tx_id, dry_run),
 
         Commands::Bundle { action } => run_bundle(&cli.registry, action, cli.json),
+
+        Commands::Login { with_token } => run_login(with_token),
+
+        Commands::Logout => run_logout(),
+
+        Commands::Whoami => run_whoami(cli.json),
+
+        Commands::Publish {
+            path,
+            repo,
+            name,
+            summary,
+            style,
+            distros,
+            save_manifest,
+            bump,
+            dry_run,
+            via_issue,
+            yes,
+        } => run_publish(
+            &path,
+            repo.as_deref(),
+            name,
+            summary,
+            style,
+            distros,
+            save_manifest,
+            bump,
+            dry_run,
+            via_issue,
+            yes,
+            cli.json,
+        ),
 
         Commands::Validate { only, .. }
         | Commands::Registry {

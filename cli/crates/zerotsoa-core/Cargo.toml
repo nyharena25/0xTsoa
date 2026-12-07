@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "Core pure-Rust library for the zerotsoa Linux desktop configuration manager."
 
 [dependencies]
+base64.workspace = true
 blake3.workspace = true
 flate2.workspace = true
 hex.workspace = true

@@ -7,9 +7,11 @@
 pub mod archive;
 pub mod commands;
 pub mod deploy;
+pub mod github;
 pub mod lint;
 pub mod lockfile;
 pub mod packages;
 pub mod paths;
+pub mod publish;
 pub mod registry;
 pub mod schema;
