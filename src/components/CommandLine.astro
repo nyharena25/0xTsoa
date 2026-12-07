@@ -10,11 +10,11 @@ interface Props {
 const { cmd, comment } = Astro.props;
 ---
 
-<div class="border border-zinc-800 bg-zinc-900 text-zinc-100 p-2.5 rounded-lg flex items-center justify-between gap-2.5 font-mono text-xs shadow-inner w-full max-w-full overflow-hidden">
-  <div class="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto py-0.5">
+<div class="border border-zinc-800 bg-zinc-900 text-zinc-100 px-3.5 py-2.5 rounded-lg flex items-center justify-between gap-3 font-mono text-xs shadow-inner w-full max-w-full overflow-hidden">
+  <div class="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto scrollbar-none py-0.5 pr-1">
     <span class="text-emerald-400 font-bold select-none shrink-0">$</span>
     <code class="text-zinc-200 select-all whitespace-nowrap font-mono text-[11px] sm:text-xs">{cmd}</code>
-    {comment && <span class="text-zinc-500 select-none shrink-0">{comment}</span>}
+    {comment && <span class="text-zinc-400 select-none shrink-0 whitespace-nowrap">{comment}</span>}
   </div>
   <div class="shrink-0"><CopyButton text={cmd} tone="dark" /></div>
 </div>

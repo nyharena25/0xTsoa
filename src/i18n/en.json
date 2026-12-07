@@ -1,7 +1,7 @@
 {
   "site": {
     "title": "0xTsoa: Linux Dotfiles and Rices You Can Install and Undo",
-    "description": "Open catalog, directory, showcase, and registry of Linux dotfiles and rices for Hyprland, GNOME, KDE Plasma and more. See what each install changes, then install it and undo it.",
+    "description": "Open, Git-backed Linux dotfiles registry for Hyprland, Sway, GNOME, KDE & X11. Commit-pinned entries, OS compatibility checks, Rust CLI (Beta), and rollback.",
     "status": "STATUS: RC-STABLE",
     "searchPlaceholder": "grep -i tag... [/]"
   },
@@ -18,9 +18,9 @@
     "docs": "Docs"
   },
   "hero": {
-    "badge": "OPEN DOTFILES CATALOG & REGISTRY • WAYLAND & X11",
-    "title": "Reproducible Linux desktop configs & dotfiles.",
-    "subtitle": "An open-source catalog, directory, and registry of Linux dotfiles, rices and desktop configs. Browse setups for Hyprland, GNOME, KDE Plasma and AwesomeWM, see what each install changes, then install it and undo it. Every entry is pinned to a Git commit or release tag."
+    "badge": "OPEN LINUX DESKTOP REGISTRY • WAYLAND & X11 • ZEROTSOA CLI BETA",
+    "title": "Verifiable Linux desktop configs & dotfiles.",
+    "subtitle": "An open, Git-backed registry of schema-validated Linux dotfiles and desktop components for Hyprland, Sway, Niri, GNOME, KDE Plasma, and X11. Every entry is pinned to an upstream commit or tag, audited for OS compatibility, and deployable via generated scripts or the pure-Rust zerotsoa CLI (Beta) with dry-run previews, BLAKE3 backups, and instant rollback."
   },
   "spotlight": {
     "title": "TOP 5 SPOTLIGHT",
@@ -56,12 +56,15 @@
     "card2Title": "Pinned, and kept current",
     "card2Text": "Each entry points to an exact commit or release tag, so you install the version that was reviewed. Every night a bot moves entries to newer upstream versions, but holds one back when a file its install steps use is gone. Pages show whether a project is still maintained.",
     "card2Stat": "Nightly upstream sync",
-    "card3Title": "Install with a way back",
-    "card3Text": "Every entry gets a generated installer that shows its plan first (--dry-run), keeps your existing files unless you approve, backs up what it changes and undoes it with --rollback. An install-step standard rejects piping downloads into a shell, deleting files and bootloader changes.",
-    "card3Stat": "--dry-run · --rollback",
-    "card4Title": "Credited and verified authors",
-    "card4Text": "Entries are credited to the owner of the repository. Owners can claim theirs to show \"Verified by author\", and every claim, edit or removal request is checked against the GitHub account that sends it. Upvotes are 👍 reactions on GitHub.",
-    "card4Stat": "Checked by GitHub account"
+    "card3Title": "Pure-Rust CLI & Guided TUI",
+    "card3Text": "Install zerotsoa as a single static binary to browse setups in a 3-step guided TUI, search inline, check local OS compatibility, preview dry-runs, and deploy with BLAKE3 backups and WAL rollback. Includes offline fallback, custom taps, and zerotsoa publish.",
+    "card3Stat": "Pure Rust · x86_64 & aarch64",
+    "card4Title": "Install with a way back",
+    "card4Text": "Every entry gets a generated installer that shows its plan first (--dry-run), keeps your existing files unless you approve, backs up what it changes and undoes it with --rollback. An install-step standard rejects piping downloads into a shell, deleting files and bootloader changes.",
+    "card4Stat": "--dry-run · --rollback",
+    "card5Title": "Credited and verified authors",
+    "card5Text": "Entries are credited to the owner of the repository. Owners can claim theirs to show \"Verified by author\", and every claim, edit or removal request is checked against the GitHub account that sends it. Upvotes are 👍 reactions on GitHub.",
+    "card5Stat": "Checked by GitHub account"
   },
   "catalogue": {
     "metaTitle": "Linux Dotfiles & Desktop Ricing Catalog",

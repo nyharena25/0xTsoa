@@ -69,17 +69,18 @@ const startHere = (await getCollection('guides', ({ id, data }) => id === START_
     </div>
 
     <!-- Quick zerotsoa CLI (Beta) install bar -->
-    <div class="flex flex-col gap-2 pt-1 max-w-xl">
-      <div class="flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-600">
+    <div class="flex flex-col gap-2 pt-1 w-full max-w-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-zinc-600">
         <span class="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-zinc-900">
           <span class="px-1.5 py-0.5 rounded bg-zinc-900 text-white text-[10px]">BETA</span>
           zerotsoa CLI &amp; Guided TUI
+          <span class="hidden sm:inline font-normal normal-case tracking-normal text-zinc-500">· pure-Rust static binary</span>
         </span>
         <a href={withBase('/docs/zerotsoa-cli/')} class="underline font-semibold text-zinc-900 hover:text-black">
           CLI guide &rarr;
         </a>
       </div>
-      <CommandLine cmd="curl -fsSL https://0xtsoa.dev/install.sh | sh" comment="# pure-Rust static binary" />
+      <CommandLine cmd="curl -fsSL https://0xtsoa.dev/install.sh | sh" />
     </div>
 
     {startHere && (

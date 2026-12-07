@@ -241,7 +241,10 @@ Every `screenshots[].url` must either be a local file inside `public/` (starting
 ## <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/terminal-dark.svg"><img src=".github/assets/icons/terminal.svg" width="20" height="20" align="top" alt="Local Development icon"></picture> Local Development and Testing
 
 ### Environment Setup
-Node.js `>= 20` is required. Optional environment variables are documented in `.env.example`:
+- **Node.js `>= 20`** is required for the Astro web platform, schema validator, and Vitest test suite.
+- **Rust (`rustc`, `cargo`, `clippy`)** is optional and required when developing or testing the `zerotsoa` CLI workspace under `cli/`.
+
+Optional environment variables are documented in `.env.example`:
 - `REPO_OWNER` (defaults to `nyharena25`)
 - `REPO_NAME` (defaults to `0xTsoa`)
 - `SITE_URL` (defaults to `https://0xtsoa.dev`)
@@ -271,11 +274,25 @@ npm run schema
 # Run Astro type-checking (astro check) and the Vitest unit test suite (vitest run)
 npm run check
 
-# Run Vitest unit tests only (tests/schema.test.ts, filters.test.ts, readme.test.ts, votes.test.ts, etc.)
+# Run Vitest unit tests only (26+ suites covering schema, filters, readme, guides, SEO, votes, etc.)
 npm test
 
 # Run a full production build (fetches votes, builds static HTML to dist/, indexes with Pagefind)
 npm run build
+```
+
+When working on the pure-Rust `zerotsoa` CLI (`cli/`) or Schema v1.1 parity:
+
+```bash
+# Run all Rust unit & schema parity tests
+cargo test --manifest-path cli/Cargo.toml
+
+# Lint with Clippy (CI enforces zero warnings)
+cargo clippy --manifest-path cli/Cargo.toml --all-targets -- -D warnings
+
+# Build and run local validation / 6-distro compatibility analysis via zerotsoa
+cargo run --manifest-path cli/Cargo.toml -- validate configs/<author>/<slug>.json
+cargo run --manifest-path cli/Cargo.toml -- registry compat-bot configs/<author>/<slug>.json
 ```
 
 <picture>
@@ -297,26 +314,27 @@ Every configuration pull request is reviewed against `.github/PULL_REQUEST_TEMPL
 - [ ] The file lives at `configs/<github-user>/<slug>.json` and `author.github` matches the folder name.
 - [ ] `category` names the desktop part (`dotfiles`, `bar`, `launcher`, `icons`, `gtk-theme`, etc.), and `wm` is `any` if the project is not tied to one window manager.
 - [ ] `tags` list components and features only (no WM, distro, display server, or theme-style duplicates).
-- [ ] `install.steps` has at least a `deps` step (Lists & guides may leave `install` out), and any `git clone` of `source.repo` is followed by `checkout {{ref}}`.
+- [ ] `install.steps` has at least a `deps` step (or a Schema v1.1 `deploy` block; Lists & guides may leave `install` out), and any `git clone` of `source.repo` is followed by `checkout {{ref}}`.
 - [ ] `source.ref` is a full 40-character commit SHA (recommended, immutable) or a version tag, never a branch name.
 - [ ] Screenshots come from an allowed host (`raw.githubusercontent.com`, `github.com`, `user-images.githubusercontent.com`, `private-user-images.githubusercontent.com`, `i.imgur.com`, `i.redd.it`, `codeberg.org`, `gitlab.com`).
 - [ ] Any `.sh` install script is pinned to a commit SHA or tag and includes its 64-character `sha256` checksum.
 - [ ] `license` is a valid SPDX identifier.
-- [ ] `npm run validate` passes.
+- [ ] `npm run validate` passes (and `cargo test` + `cargo clippy --all-targets -- -D warnings` pass if modifying `cli/`).
 
 ### Review Process
-1. **Automated CI Check**: When a pull request is opened, `.github/workflows/validate.yml` runs `npx tsx scripts/validate-configs.ts --scripts`, `npx tsx scripts/validate-configs.ts --network --only <changed-configs>`, `npm test`, and `npm run build`.
-2. **Maintainer Review**: A maintainer reviews the JSON metadata and upstream attribution. If a maintainer manually audits the installation commands, they may set `review: { installReviewed: true, reviewedBy: "<handle>", reviewedAt: "YYYY-MM-DD" }`.
-3. **Merge and Release**: Pull requests target `dev`, the working branch (Vercel builds a preview of it). Finished work is merged from `dev` into `main`, which only receives final updates; `.github/workflows/deploy.yml` then creates the `[0xTsoa] <author>/<slug>` vote issue. A release fast-forwards `production` (the live site) to `main`, and a `registry-YYYY.MM.DD` tag publishes a downloadable GitHub Release.
+1. **Automated CI Checks**: When a pull request is opened against `dev`, `.github/workflows/validate.yml` runs `npx tsx scripts/validate-configs.ts --scripts`, `npx tsx scripts/validate-configs.ts --network --only <changed-configs>`, `npm test`, `npm run build`, and `validate-cli` (`cargo test` + `cargo clippy -D warnings` when `cli/**` changes). Config PRs also run `pr-ownership-check.yml` (author verification) and `compat-bot.yml` (posts an automated 6-distro OS compatibility table powered by `zerotsoa registry compat-bot`).
+2. **Maintainer Review**: A maintainer reviews the JSON metadata, compatibility report, and upstream attribution. If a maintainer manually audits the installation commands, they may set `review: { installReviewed: true, reviewedBy: "<handle>", reviewedAt: "YYYY-MM-DD" }`.
+3. **Merge and Release**: Pull requests target `dev`, the working branch (Vercel builds a preview of it). Finished work is merged from `dev` into `main` (enforced by `.github/workflows/main-gate.yml`); `.github/workflows/deploy.yml` creates the `[0xTsoa] <author>/<slug>` vote issue and `.github/workflows/attest-installers.yml` signs generated installers. A release fast-forwards `production` (the live site at `https://0xtsoa.dev`) to `main`, `registry-YYYY.MM.DD` tags publish a downloadable registry snapshot, and `cli-v*` tags trigger `cli-release.yml` to publish static Linux `zerotsoa` binaries (`x86_64` & `aarch64`) with `SHA256SUMS`.
 
 ### Branches
 
-| Branch | Role |
+| Branch / Tag | Role |
 | :--- | :--- |
-| `dev` | Working branch: all pull requests, bot submissions and upstream-sync PRs land here. Previewed by Vercel. |
-| `main` | Final updates only, merged from `dev` once a batch of changes is complete. |
-| `production` | What `0xtsoa.dev` serves; fast-forwarded from `main` on release. |
-| `registry-*` tags | Downloadable releases (registry snapshot attached). |
+| `dev` | Working branch: all pull requests, bot submissions, CLI updates, and upstream-sync PRs land here. Previewed by Vercel. |
+| `main` | Protected release staging: accepts PRs strictly from `dev` (`main-gate.yml`) once a batch of changes is verified. |
+| `production` | What `https://0xtsoa.dev` serves; fast-forwarded strictly from `main` on release. |
+| `registry-*` tags | Downloadable registry releases (registry snapshot attached). |
+| `cli-v*` tags | Static Linux musl `zerotsoa` CLI binary releases (`x86_64` & `aarch64`) with `SHA256SUMS` and build attestations. |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-divider-dark.svg">
@@ -334,4 +352,4 @@ Every configuration pull request is reviewed against `.github/PULL_REQUEST_TEMPL
 - **Zero Tolerance for Harassment or Malicious Code**: Harassment, personal attacks, doxxing, NSFW content, and deliberately harmful or obfuscated installation commands result in immediate removal and a permanent ban from the registry and community spaces.
 
 ### Reporting Violations
-If you witness or experience unacceptable behavior, or discover a malicious configuration in the registry, please report it to the maintainers via `TODO(maintainer): insert moderation contact email or private reporting channel` or by opening a moderation ticket in our Discord server (`DISCORD_INVITE_URL`). All reports are reviewed promptly and confidentially.
+If you witness or experience unacceptable behavior, or discover a malicious configuration or security vulnerability in the registry or `zerotsoa` CLI, please report it privately via [GitHub Security Advisories](https://github.com/nyharena25/0xTsoa/security/advisories/new) or flag a listed entry using the [Change or remove a listed entry](https://github.com/nyharena25/0xTsoa/issues/new?template=entry-change.yml) issue form. All reports are reviewed promptly and confidentially.
