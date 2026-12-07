@@ -93,14 +93,35 @@ function statusText(res: Response): string {
   return `expected 200, got ${res.status}${target}`;
 }
 
-/** robots.txt must answer 200 and point to the sitemap index only. */
+/** Why robots.txt's Sitemap lines are invalid, or null when they point only at SITE_URL including the index. */
+export function robotsSitemapProblem(lines: string[], siteUrl: string, sitemapIndexUrl: string): string | null {
+  if (lines.length === 0) return 'no Sitemap: line';
+  const foreign = foreignUrls(lines, siteUrl);
+  if (foreign.length) return `Sitemap lists other hosts: ${foreign.join(', ')}`;
+  if (!lines.includes(sitemapIndexUrl)) return `Sitemap: ${lines.join(', ')} (missing ${sitemapIndexUrl})`;
+  return null;
+}
+
+/** robots.txt must answer 200 and list only SITE_URL sitemaps including the sitemap index. */
 async function checkRobots(report: Report, siteUrl: string, sitemapIndexUrl: string): Promise<void> {
   const robots = await get(`${siteUrl}/robots.txt`);
   if (robots.status !== 200) return report.fail('robots.txt', statusText(robots));
   const lines = extractSitemapLines(robots.body);
-  if (lines.length === 0) report.fail('robots.txt', 'no Sitemap: line');
-  else if (lines.some((l) => l !== sitemapIndexUrl)) report.fail('robots.txt', `Sitemap: ${lines.join(', ')} (expected ${sitemapIndexUrl})`);
-  else report.ok(`robots.txt points to ${sitemapIndexUrl}`);
+  const problem = robotsSitemapProblem(lines, siteUrl, sitemapIndexUrl);
+  if (problem) report.fail('robots.txt', problem);
+  else report.ok(`robots.txt points to ${lines.join(', ')}`);
+}
+
+/** /sitemap.xml must rewrite directly to the sitemap index (200) with only SITE_URL entries. */
+async function checkSitemapAlias(report: Report, siteUrl: string): Promise<void> {
+  const aliasUrl = `${siteUrl}/sitemap.xml`;
+  const res = await get(aliasUrl);
+  if (res.status !== 200) return report.fail(aliasUrl, statusText(res));
+  const locs = extractLocs(res.body);
+  const bad = foreignUrls(locs, siteUrl);
+  if (locs.length === 0) report.fail(aliasUrl, 'lists no sitemaps');
+  else if (bad.length) report.fail(aliasUrl, `lists other hosts: ${bad.slice(0, 3).join(', ')}`);
+  else report.ok(`${aliasUrl} answers 200 and lists ${locs.length} sitemap(s) on ${siteUrl}`);
 }
 
 /** Every sitemap must list SITE_URL URLs only. Returns the page URLs they list. */
@@ -143,7 +164,6 @@ const LEGACY_PATH_REDIRECTS: [fromPath: string, toPath: string][] = [
   // vercel.json's trailingSlash runs before its redirects, so this path takes the slash first.
   ['/contribuer', '/contribuer/'],
   ['/contribuer/', '/contribute/'],
-  ['/sitemap.xml', '/sitemap-index.xml'],
 ];
 
 /** Each former host and legacy path must send requests to SITE_URL in one permanent redirect. */
@@ -168,6 +188,7 @@ async function runChecks(siteUrl: string, redirectHosts: string[]): Promise<stri
   const report = new Report();
   const sitemapIndexUrl = `${siteUrl}/sitemap-index.xml`;
   await checkRobots(report, siteUrl, sitemapIndexUrl);
+  await checkSitemapAlias(report, siteUrl);
   const pageUrls = await checkSitemaps(report, siteUrl, sitemapIndexUrl);
 
   const configUrls = pageUrls.filter((u) => u.includes('/configs/'));
