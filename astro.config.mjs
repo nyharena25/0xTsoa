@@ -52,6 +52,7 @@ const latest = [...docsDates, ...configs.map((c) => c.data.updatedAt)].toSorted(
 if (latest) {
   lastMod.set(pageUrl('/'), latest);
   lastMod.set(pageUrl('/catalogue/'), latest);
+  lastMod.set(pageUrl('/media/'), latest);
 }
 
 export default defineConfig({

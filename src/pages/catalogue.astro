@@ -42,12 +42,15 @@ const sortedConfigs = allConfigs
   .sort((a, b) => getVotesForConfig(b.id) - getVotesForConfig(a.id) || getStarsForConfig(b.id) - getStarsForConfig(a.id));
 const totalPages = Math.max(1, Math.ceil(sortedConfigs.length / PAGE_SIZE));
 
+const catalogShotUrl = new URL(withBase('/media/screenshots/03-catalog.jpg'), Astro.site).href;
+
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'CollectionPage',
   name: 'Linux Dotfiles & Desktop Ricing Catalog',
   description: t('catalogue.metaDescription'),
   url: new URL(withBase('/catalogue/'), Astro.site).href,
+  image: catalogShotUrl,
   mainEntity: {
     '@type': 'ItemList',
     numberOfItems: sortedConfigs.length,
@@ -64,6 +67,10 @@ const jsonLd = {
 <Base
   title={t('catalogue.metaTitle')}
   description={t('catalogue.metaDescription')}
+  ogImage="/media/screenshots/03-catalog.jpg"
+  ogImageAlt="0xTsoa Linux Dotfiles and Desktop Ricing Catalog with sidebar filters and configuration cards"
+  ogImageWidth={1024}
+  ogImageHeight={640}
   locale={locale}
   jsonLd={jsonLd}
   statusPrefix="[STATUS: "

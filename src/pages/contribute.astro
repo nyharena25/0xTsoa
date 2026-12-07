@@ -12,6 +12,7 @@ const locale = 'en';
 const t = useTranslations(locale);
 
 const pageUrl = new URL(withBase('/contribute/'), Astro.site).href;
+const contributeShotUrl = new URL(withBase('/media/screenshots/11-contribute.jpg'), Astro.site).href;
 
 const contributeJsonLd = {
   '@context': 'https://schema.org',
@@ -19,6 +20,7 @@ const contributeJsonLd = {
   name: 'How to Submit a Linux Desktop Configuration to 0xTsoa',
   description: t('contribute.metaDescription'),
   url: pageUrl,
+  image: contributeShotUrl,
   step: [
     {
       '@type': 'HowToStep',
@@ -41,6 +43,10 @@ const contributeJsonLd = {
 <Base
   title={t('contribute.metaTitle')}
   description={t('contribute.metaDescription')}
+  ogImage="/media/screenshots/11-contribute.jpg"
+  ogImageAlt="0xTsoa Contribute page presenting Direct Pull Request and GitHub Issue Form submission methods"
+  ogImageWidth={1024}
+  ogImageHeight={640}
   locale={locale}
   statusPrefix="[STATUS: "
   statusInitial="CONTRIBUTOR"

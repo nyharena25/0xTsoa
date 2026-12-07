@@ -4,20 +4,27 @@ import Hero from '../components/Hero.astro';
 import Spotlight from '../components/Spotlight.astro';
 import Manifesto from '../components/Manifesto.astro';
 import TopicLinks from '../components/TopicLinks.astro';
+import AppShowcase from '../components/AppShowcase.astro';
 import { getCollection } from 'astro:content';
 import { recentlyUpdated } from '../lib/stats';
 import { useTranslations } from '../lib/i18n';
 import { withBase, REPO_URL } from '../../site.config';
+import { BRAND_ASSETS, HOME_SHOWCASE_SCREENSHOTS, brandAssetImageObject, screenshotImageObject } from '../lib/media-assets';
 
 const t = useTranslations('en');
 const allConfigs = await getCollection('configs');
 // The five entries most recently updated upstream on GitHub (nightly sync data).
 const spotlightConfigs = recentlyUpdated(allConfigs);
 
-const siteRootUrl = new URL(withBase('/'), Astro.site).href;
-const aboutUrl = new URL(withBase('/about/'), Astro.site).href;
-const logoUrl = new URL(withBase('/logo.png'), Astro.site).href;
-const searchTargetUrl = `${new URL(withBase('/catalogue/'), Astro.site).href}?q={search_term_string}`;
+const siteOrigin = Astro.site?.href ?? 'https://0xtsoa.dev';
+const siteRootUrl = new URL(withBase('/'), siteOrigin).href;
+const aboutUrl = new URL(withBase('/about/'), siteOrigin).href;
+const logoUrl = new URL(withBase('/logo.png'), siteOrigin).href;
+const ogUrl = new URL(withBase('/og.png'), siteOrigin).href;
+const logoAsset = BRAND_ASSETS.find((a) => a.id === 'logo-light')!;
+const logoImageObject = brandAssetImageObject(logoAsset, siteOrigin);
+const appScreenshotObjects = HOME_SHOWCASE_SCREENSHOTS.map((s) => screenshotImageObject(s, siteOrigin));
+const searchTargetUrl = `${new URL(withBase('/catalogue/'), siteOrigin).href}?q={search_term_string}`;
 const founderId = `${siteRootUrl}#founder`;
 const orgId = `${siteRootUrl}#org`;
 const websiteId = `${siteRootUrl}#website`;
@@ -50,7 +57,8 @@ const homeJsonLd = {
       name: '0xTsoa',
       alternateName: ['ZeroTsoa', '0x Tsoa', '0xtsoa'],
       url: siteRootUrl,
-      logo: logoUrl,
+      logo: logoImageObject,
+      image: [logoUrl, ogUrl],
       description: t('site.description'),
       founder: { '@id': founderId },
       sameAs: [
@@ -64,6 +72,8 @@ const homeJsonLd = {
       alternateName: ['ZeroTsoa', '0x Tsoa', '0xtsoa'],
       url: siteRootUrl,
       description: t('site.description'),
+      image: ogUrl,
+      screenshot: appScreenshotObjects,
       applicationCategory: 'DeveloperApplication',
       operatingSystem: 'Linux',
       offers: {
@@ -83,6 +93,7 @@ const homeJsonLd = {
       alternateName: ['ZeroTsoa', '0x Tsoa', '0xtsoa'],
       url: siteRootUrl,
       description: t('site.description'),
+      image: ogUrl,
       publisher: { '@id': orgId },
       potentialAction: {
         '@type': 'SearchAction',
@@ -121,5 +132,6 @@ const homeJsonLd = {
     </section>
 
     <Manifesto />
+    <AppShowcase />
   </div>
 </Base>

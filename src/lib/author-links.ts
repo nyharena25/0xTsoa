@@ -13,10 +13,16 @@ export function githubOwner(repoUrl: string): string | null {
 }
 
 export const BADGE_URL = `${SITE_URL}${withBase('/badge.svg')}`;
+export const BADGE_PNG_URL = `${SITE_URL}${withBase('/badge.png')}`;
 
 /** README snippet offered to the author: the "indexed on 0xTsoa" badge linking to their entry. */
 export function badgeMarkdown(id: string): string {
   return `[![Indexed on 0xTsoa](${BADGE_URL})](${configPageUrl(id)})`;
+}
+
+/** HTML snippet for blogs, documentation sites, or forums linking to an entry. */
+export function badgeHtml(id: string): string {
+  return `<a href="${configPageUrl(id)}" rel="noopener"><img src="${BADGE_URL}" alt="Indexed on 0xTsoa" width="154" height="20" /></a>`;
 }
 
 export type EntryChange = 'edit' | 'remove';

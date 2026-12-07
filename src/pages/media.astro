@@ -1,0 +1,377 @@
+---
+import Base from '../layouts/Base.astro';
+import CopyButton from '../components/CopyButton.astro';
+import BdBrickLogo from '../components/BdBrickLogo.astro';
+import { withBase, SITE_URL, REPO_URL } from '../../site.config';
+import {
+  BRAND_ASSETS,
+  APP_SCREENSHOTS,
+  absoluteAssetUrl,
+  brandAssetImageObject,
+  screenshotImageObject,
+} from '../lib/media-assets';
+import { getCollection } from 'astro:content';
+
+const siteOrigin = Astro.site?.href ?? SITE_URL;
+const allConfigs = await getCollection('configs');
+
+const pageUrl = new URL(withBase('/media/'), siteOrigin).href;
+const homeUrl = new URL(withBase('/'), siteOrigin).href;
+const mediaJsonUrl = new URL(withBase('/media.json'), siteOrigin).href;
+const badgeSvgUrl = absoluteAssetUrl('/badge.svg', siteOrigin);
+const badgePngUrl = absoluteAssetUrl('/badge.png', siteOrigin);
+
+const siteBadgeMarkdown = `[![Indexed on 0xTsoa](${badgeSvgUrl})](${homeUrl})`;
+const siteBadgeHtml = `<a href="${homeUrl}" rel="noopener"><img src="${badgeSvgUrl}" alt="Indexed on 0xTsoa" width="154" height="20" /></a>`;
+const siteBadgePngMarkdown = `[![Indexed on 0xTsoa](${badgePngUrl})](${homeUrl})`;
+const citationMarkdown = `[0xTsoa](${homeUrl}) — Open-source catalog and reproducible registry of Linux dotfiles, window manager rices, and desktop configs.`;
+
+const title = 'Brand Assets, Logo & App Screenshots';
+const description =
+  'Official 0xTsoa logo files (.png, .webp, .svg), 12 direct web app screenshots (.jpg, .webp), embeddable badges, and press kit for directories, journalists, and AI agents.';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    '@id': `${pageUrl}#collection`,
+    name: title,
+    description,
+    url: pageUrl,
+    inLanguage: 'en',
+    isPartOf: { '@id': `${homeUrl}#website` },
+    mainEntity: {
+      '@type': 'ImageGallery',
+      '@id': `${pageUrl}#gallery`,
+      name: '0xTsoa Official Brand Logos and Web App Screenshots',
+      description: 'Direct, verifiable image file URLs depicting the 0xTsoa logo and live user interface.',
+      associatedMedia: [
+        ...BRAND_ASSETS.map((a) => brandAssetImageObject(a, siteOrigin)),
+        ...APP_SCREENSHOTS.map((s) => screenshotImageObject(s, siteOrigin)),
+      ],
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: homeUrl },
+      { '@type': 'ListItem', position: 2, name: 'Media & Brand Kit', item: pageUrl },
+    ],
+  },
+];
+---
+
+<Base
+  title={title}
+  description={description}
+  ogImage="/media/screenshots/01-home-hero.jpg"
+  ogImageAlt="0xTsoa homepage hero displaying the pixel-brick logo and reproducible Linux desktop configs registry"
+  ogImageWidth={1024}
+  ogImageHeight={575}
+  statusPrefix="[STATUS: "
+  statusInitial="MEDIA_KIT"
+  statusFinal="BRAND ASSETS"
+  jsonLd={jsonLd}
+>
+  <div class="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8" data-pagefind-body>
+    <nav aria-label="Breadcrumb" class="font-mono text-xs text-zinc-500">
+      <ol class="flex flex-wrap items-center gap-1.5">
+        <li><a href={withBase('/')} class="hover:text-zinc-900 underline">Home</a></li>
+        <li aria-hidden="true">/</li>
+        <li class="text-zinc-900 font-semibold" aria-current="page">Media &amp; Brand Kit</li>
+      </ol>
+    </nav>
+
+    <!-- Header Banner -->
+    <header class="bg-white border border-zinc-200 rounded-xl p-6 sm:p-8 shadow-xs flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="inline-flex items-center gap-2 bg-zinc-100 border border-zinc-200 px-2.5 py-1 rounded-md font-mono text-xs font-semibold uppercase text-zinc-700">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>
+          <span>PRESS, DIRECTORIES &amp; AI AGENTS • DIRECT IMAGE URLS</span>
+        </div>
+        <a
+          href={mediaJsonUrl}
+          class="btn-outline text-xs py-1.5 px-3 font-mono"
+        >
+          JSON Manifest (/media.json) &rarr;
+        </a>
+      </div>
+
+      <h1 class="flex flex-wrap items-center gap-x-3 gap-y-2 font-display text-2xl sm:text-4xl uppercase font-bold text-zinc-900 tracking-tight m-0">
+        <BdBrickLogo size="md" class="inline-flex text-zinc-900 align-middle shrink-0" />
+        <span data-page-title="true">BRAND, LOGO &amp; SCREENSHOTS</span>
+      </h1>
+
+      <p class="font-sans text-sm sm:text-base text-zinc-700 leading-relaxed max-w-3xl m-0">
+        Direct, canonical image URLs (<code>.png</code>, <code>.jpg</code>, <code>.webp</code>, and <code>.svg</code>) for the official
+        <strong>0xTsoa</strong> brand logo, Open Graph card, badges, and {APP_SCREENSHOTS.length} full-page screenshots of the live web application.
+        Every asset below is hosted directly on <code>0xtsoa.dev</code> so press sites, software directories, dotfile authors, and AI agents can inspect, verify, and embed them cleanly.
+      </p>
+
+      <nav aria-label="Media sections" class="flex flex-wrap gap-2 pt-1 font-mono text-xs">
+        <a href="#brand-logos" class="px-3 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">01. Brand Logos</a>
+        <a href="#app-screenshots" class="px-3 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">02. App Screenshots ({APP_SCREENSHOTS.length})</a>
+        <a href="#badges" class="px-3 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">03. Embeddable Badges</a>
+        <a href="#press" class="px-3 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">04. Press &amp; Directory Fact Sheet</a>
+      </nav>
+    </header>
+
+    <!-- 01 // Brand Logos & Official Identity -->
+    <section id="brand-logos" class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-5">
+      <div class="border-b border-zinc-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+          <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide m-0">
+            01 // Official Brand Logos &amp; Marks
+          </h2>
+        </div>
+        <span class="font-mono text-xs text-zinc-500">{BRAND_ASSETS.length} published files</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {BRAND_ASSETS.map((asset) => {
+          const directUrl = absoluteAssetUrl(asset.path, siteOrigin);
+          const webpUrl = asset.webpPath ? absoluteAssetUrl(asset.webpPath, siteOrigin) : null;
+          return (
+            <figure class="m-0 border border-zinc-200 rounded-xl overflow-hidden flex flex-col bg-white">
+              <a
+                href={directUrl}
+                class={`flex items-center justify-center p-6 min-h-[160px] border-b border-zinc-200 ${asset.darkSurface ? 'bg-[#0F172A]' : 'bg-[#FAF9F5]'}`}
+                title={`Open direct file: ${directUrl}`}
+              >
+                {asset.webpPath ? (
+                  <picture>
+                    <source srcset={withBase(asset.webpPath)} type="image/webp" />
+                    <img
+                      src={withBase(asset.path)}
+                      alt={asset.alt}
+                      width={asset.width}
+                      height={asset.height}
+                      loading="lazy"
+                      decoding="async"
+                      class="max-h-28 w-auto object-contain block"
+                    />
+                  </picture>
+                ) : (
+                  <img
+                    src={withBase(asset.path)}
+                    alt={asset.alt}
+                    width={asset.width}
+                    height={asset.height}
+                    loading="lazy"
+                    decoding="async"
+                    class="max-h-28 w-auto object-contain block"
+                  />
+                )}
+              </a>
+              <figcaption class="p-4 flex flex-col gap-2.5 flex-1">
+                <div class="flex items-start justify-between gap-2">
+                  <strong class="font-display text-sm font-bold text-zinc-900">{asset.title}</strong>
+                  <span class="font-mono text-[11px] text-zinc-500 shrink-0">{asset.width}×{asset.height}</span>
+                </div>
+                <p class="font-sans text-xs text-zinc-600 leading-relaxed m-0 flex-1">
+                  {asset.description}
+                </p>
+
+                <div class="flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 min-w-0">
+                  <a
+                    href={directUrl}
+                    class="flex-1 min-w-0 truncate font-mono text-[11px] text-zinc-800 hover:underline"
+                  >
+                    {directUrl}
+                  </a>
+                  <CopyButton text={directUrl} label="Copy URL" />
+                </div>
+
+                {webpUrl && (
+                  <div class="flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-500">
+                    <span class="truncate">WebP: <a href={webpUrl} class="underline text-zinc-700 hover:text-zinc-950">{webpUrl}</a></span>
+                    <a href={directUrl} download class="shrink-0 underline text-zinc-900 font-semibold">Download</a>
+                  </div>
+                )}
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </section>
+
+    <!-- 02 // Full App Appearance Screenshots -->
+    <section id="app-screenshots" class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-5">
+      <div class="border-b border-zinc-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+          <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide m-0">
+            02 // Web App Appearance Screenshots
+          </h2>
+        </div>
+        <span class="font-mono text-xs text-zinc-500">{APP_SCREENSHOTS.length} views · direct .jpg &amp; .webp URLs</span>
+      </div>
+
+      <p class="font-sans text-sm text-zinc-600 leading-relaxed m-0">
+        Every screenshot shows the live <code>0xtsoa.dev</code> interface across home, spotlight, catalog filtering, configuration specifications,
+        safe rollback installation, documentation guides, and the GitHub contribution workflow.
+      </p>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {APP_SCREENSHOTS.map((shot) => {
+          const directJpgUrl = absoluteAssetUrl(shot.jpgPath, siteOrigin);
+          const directWebpUrl = absoluteAssetUrl(shot.webpPath, siteOrigin);
+          return (
+            <figure class="m-0 border border-zinc-200 rounded-xl overflow-hidden flex flex-col bg-white shadow-2xs">
+              <a
+                href={directJpgUrl}
+                class="block relative aspect-[16/10] bg-zinc-100 border-b border-zinc-200 overflow-hidden group"
+                title={`Open direct image: ${directJpgUrl}`}
+              >
+                <picture>
+                  <source srcset={withBase(shot.webpPath)} type="image/webp" />
+                  <img
+                    src={withBase(shot.jpgPath)}
+                    alt={shot.alt}
+                    width={shot.width}
+                    height={shot.height}
+                    loading="lazy"
+                    decoding="async"
+                    class="w-full h-full object-cover object-top group-hover:scale-[1.01] transition-transform duration-200"
+                  />
+                </picture>
+                <span class="absolute top-2 left-2 bg-zinc-900/85 text-white font-mono text-[10px] font-bold px-2 py-0.5 rounded">
+                  {String(shot.order).padStart(2, '0')} / {APP_SCREENSHOTS.length} · {shot.pageLabel}
+                </span>
+              </a>
+              <figcaption class="p-4 flex flex-col gap-2.5 flex-1">
+                <div class="flex items-start justify-between gap-2">
+                  <a href={withBase(shot.pagePath)} class="font-display text-base font-bold text-zinc-900 hover:underline leading-snug">
+                    {shot.title}
+                  </a>
+                  <span class="font-mono text-[11px] text-zinc-500 shrink-0">{shot.width}×{shot.height}</span>
+                </div>
+                <p class="font-sans text-xs sm:text-sm text-zinc-600 leading-relaxed m-0 flex-1">
+                  {shot.caption}
+                </p>
+
+                <div class="flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 min-w-0">
+                  <a href={directJpgUrl} class="flex-1 min-w-0 truncate font-mono text-[11px] text-zinc-800 hover:underline">
+                    {directJpgUrl}
+                  </a>
+                  <CopyButton text={directJpgUrl} label="Copy JPG" />
+                </div>
+
+                <div class="flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-lg px-2.5 py-1.5 min-w-0">
+                  <a href={directWebpUrl} class="flex-1 min-w-0 truncate font-mono text-[11px] text-zinc-800 hover:underline">
+                    {directWebpUrl}
+                  </a>
+                  <CopyButton text={directWebpUrl} label="Copy WebP" />
+                </div>
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </section>
+
+    <!-- 03 // Embeddable Badges & Link Back Snippets -->
+    <section id="badges" class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-5">
+      <div class="border-b border-zinc-100 pb-3 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+        <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide m-0">
+          03 // Embeddable Badges &amp; Attribution Links
+        </h2>
+      </div>
+
+      <p class="font-sans text-sm text-zinc-700 leading-relaxed m-0">
+        Maintain a dotfile repository, awesome-list, wiki, or Linux customization blog? Embed the official badge or citation link below so
+        readers can inspect screenshots, safe <code>--dry-run</code> plans, and rollback steps on <strong>0xTsoa</strong>.
+        For a badge pointing directly to a specific entry, open that entry&apos;s <strong>For the author</strong> panel.
+      </p>
+
+      <div class="flex flex-wrap items-center gap-4">
+        <img src={withBase('/badge.svg')} alt="Indexed on 0xTsoa SVG badge" width="154" height="20" loading="lazy" decoding="async" class="h-5 w-auto" />
+        <img src={withBase('/badge.png')} alt="Indexed on 0xTsoa PNG badge" width="308" height="40" loading="lazy" decoding="async" class="h-5 w-auto" />
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-col gap-1.5">
+          <span class="font-mono text-[11px] font-bold uppercase text-zinc-500">Markdown Badge (SVG — GitHub / GitLab / Codeberg)</span>
+          <div class="flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 min-w-0">
+            <code class="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-zinc-800 select-all scrollbar-none">{siteBadgeMarkdown}</code>
+            <CopyButton text={siteBadgeMarkdown} label="Copy Markdown" />
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="font-mono text-[11px] font-bold uppercase text-zinc-500">Markdown Badge (PNG — forums &amp; raster-only platforms)</span>
+          <div class="flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 min-w-0">
+            <code class="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-zinc-800 select-all scrollbar-none">{siteBadgePngMarkdown}</code>
+            <CopyButton text={siteBadgePngMarkdown} label="Copy PNG MD" />
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="font-mono text-[11px] font-bold uppercase text-zinc-500">HTML Embed (Blogs, Documentation &amp; Directories)</span>
+          <div class="flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 min-w-0">
+            <code class="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-zinc-800 select-all scrollbar-none">{siteBadgeHtml}</code>
+            <CopyButton text={siteBadgeHtml} label="Copy HTML" />
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <span class="font-mono text-[11px] font-bold uppercase text-zinc-500">Awesome-List / Reference Line (Markdown)</span>
+          <div class="flex items-center gap-2 bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 min-w-0">
+            <code class="flex-1 min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-zinc-800 select-all scrollbar-none">{citationMarkdown}</code>
+            <CopyButton text={citationMarkdown} label="Copy Line" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 // Press & Directory Fact Sheet -->
+    <section id="press" class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-4">
+      <div class="border-b border-zinc-100 pb-3 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+        <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide m-0">
+          04 // Press &amp; Directory Fact Sheet
+        </h2>
+      </div>
+
+      <div class="border border-zinc-200 rounded-lg overflow-hidden bg-white font-mono text-xs">
+        <dl class="divide-y divide-zinc-100 m-0">
+          <div class="grid grid-cols-1 md:grid-cols-12 p-3.5 bg-zinc-50/70 gap-1 md:gap-0">
+            <dt class="md:col-span-3 font-semibold uppercase text-zinc-500 tracking-wider text-[11px]">Project Name</dt>
+            <dd class="md:col-span-9 text-zinc-900 font-sans font-semibold text-sm m-0">0xTsoa (pronounced &ldquo;ZeroTsoa&rdquo;)</dd>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 p-3.5 bg-white gap-1 md:gap-0">
+            <dt class="md:col-span-3 font-semibold uppercase text-zinc-500 tracking-wider text-[11px]">Canonical URL</dt>
+            <dd class="md:col-span-9 m-0"><a href={homeUrl} class="underline text-zinc-900 font-semibold">{homeUrl}</a></dd>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 p-3.5 bg-zinc-50/70 gap-1 md:gap-0">
+            <dt class="md:col-span-3 font-semibold uppercase text-zinc-500 tracking-wider text-[11px]">One-Line Summary</dt>
+            <dd class="md:col-span-9 text-zinc-800 font-sans text-sm m-0">
+              Open-source catalog, directory, and reproducible registry of {allConfigs.length}+ Linux dotfiles, window manager rices, themes, and desktop tools with dry-run previews and rollback installers.
+            </dd>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 p-3.5 bg-white gap-1 md:gap-0">
+            <dt class="md:col-span-3 font-semibold uppercase text-zinc-500 tracking-wider text-[11px]">Primary Logo URL</dt>
+            <dd class="md:col-span-9 m-0"><a href={absoluteAssetUrl('/logo.png', siteOrigin)} class="underline text-zinc-900">{absoluteAssetUrl('/logo.png', siteOrigin)}</a></dd>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 p-3.5 bg-zinc-50/70 gap-1 md:gap-0">
+            <dt class="md:col-span-3 font-semibold uppercase text-zinc-500 tracking-wider text-[11px]">Machine-Readable Index</dt>
+            <dd class="md:col-span-9 flex flex-wrap gap-3 m-0">
+              <a href={mediaJsonUrl} class="underline text-zinc-900">/media.json</a>
+              <a href={new URL(withBase('/index.json'), siteOrigin).href} class="underline text-zinc-900">/index.json</a>
+              <a href={new URL(withBase('/llms.txt'), siteOrigin).href} class="underline text-zinc-900">/llms.txt</a>
+            </dd>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-12 p-3.5 bg-white gap-1 md:gap-0">
+            <dt class="md:col-span-3 font-semibold uppercase text-zinc-500 tracking-wider text-[11px]">Source &amp; License</dt>
+            <dd class="md:col-span-9 text-zinc-800 font-sans text-sm m-0">
+              <a href={REPO_URL} target="_blank" rel="noopener noreferrer" class="underline text-zinc-900 font-semibold">github.com/nyharena25/0xTsoa ↗</a> — Platform code MIT · Registry entries CC BY 4.0
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  </div>
+</Base>

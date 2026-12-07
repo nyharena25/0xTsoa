@@ -1,0 +1,138 @@
+---
+import { withBase, SITE_URL } from '../../site.config';
+import { HOME_SHOWCASE_SCREENSHOTS, absoluteAssetUrl } from '../lib/media-assets';
+
+const siteOrigin = Astro.site?.href ?? SITE_URL;
+const logoPngUrl = absoluteAssetUrl('/logo.png', siteOrigin);
+const logoWebpUrl = absoluteAssetUrl('/logo.webp', siteOrigin);
+const logoSquareUrl = absoluteAssetUrl('/logo-square.png', siteOrigin);
+const logoSvgUrl = absoluteAssetUrl('/logo-bd-brick.svg', siteOrigin);
+const ogCardUrl = absoluteAssetUrl('/og.png', siteOrigin);
+---
+
+<section
+  id="platform-preview"
+  aria-labelledby="platform-preview-title"
+  class="w-full bg-white border border-zinc-200 rounded-xl shadow-xs overflow-hidden flex flex-col"
+>
+  <div class="bg-zinc-50 border-b border-zinc-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-col gap-1">
+      <h2 id="platform-preview-title" class="flex items-center gap-2.5 font-mono text-xs font-bold uppercase tracking-wider text-zinc-900 m-0">
+        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+        <span>Inside 0xTsoa // Interface &amp; Brand Assets</span>
+      </h2>
+      <p class="font-sans text-xs sm:text-sm text-zinc-600 m-0">
+        Direct visual previews of the live 0xTsoa web app and official brand logo files (.png, .jpg, .webp, .svg).
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <a href={withBase('/media/')} class="btn-solid text-xs py-1.5 px-3">
+        <span>All 12 screenshots &amp; press kit</span>
+        <span>&rarr;</span>
+      </a>
+      <a
+        href={withBase('/media.json')}
+        class="btn-outline text-xs py-1.5 px-3 font-mono"
+        title="Machine-readable JSON manifest of all direct logo and screenshot URLs"
+      >
+        media.json
+      </a>
+    </div>
+  </div>
+
+  <div class="p-4 sm:p-6 flex flex-col gap-5 bg-zinc-50/40">
+    <!-- Official Published Logo Strip -->
+    <div class="bg-white border border-zinc-200 rounded-xl p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-2xs">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 min-w-0">
+        <a
+          href={logoPngUrl}
+          class="shrink-0 bg-white border border-zinc-200 rounded-lg p-2.5 hover:border-zinc-400 transition-colors"
+          title="Open direct PNG logo (https://0xtsoa.dev/logo.png)"
+        >
+          <picture>
+            <source srcset={withBase('/logo.webp')} type="image/webp" />
+            <img
+              src={withBase('/logo.png')}
+              alt="0xTsoa official horizontal pixel-brick wordmark logo"
+              width="1200"
+              height="420"
+              loading="lazy"
+              decoding="async"
+              class="h-10 sm:h-11 w-auto object-contain block"
+            />
+          </picture>
+        </a>
+        <div class="flex flex-col gap-1 min-w-0">
+          <span class="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-900">
+            Official 0xTsoa Brand Logo
+          </span>
+          <p class="font-sans text-xs sm:text-sm text-zinc-600 m-0">
+            Published at stable root paths for directories, press articles, READMEs, and automated agents.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 font-mono text-[11px] shrink-0">
+        <a href={logoPngUrl} class="px-2.5 py-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">logo.png</a>
+        <a href={logoWebpUrl} class="px-2.5 py-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">logo.webp</a>
+        <a href={logoSquareUrl} class="px-2.5 py-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">logo-square.png</a>
+        <a href={logoSvgUrl} class="px-2.5 py-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">logo.svg</a>
+        <a href={ogCardUrl} class="px-2.5 py-1 rounded-md border border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white text-zinc-800 no-underline transition-colors">og.png</a>
+      </div>
+    </div>
+
+    <!-- App Appearance Screenshots Grid (direct .jpg & .webp paths) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {HOME_SHOWCASE_SCREENSHOTS.map((shot) => {
+        const directJpgUrl = absoluteAssetUrl(shot.jpgPath, siteOrigin);
+        const directWebpUrl = absoluteAssetUrl(shot.webpPath, siteOrigin);
+        return (
+          <figure class="m-0 bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-2xs hover:border-zinc-400 transition-colors flex flex-col">
+            <a
+              href={directJpgUrl}
+              class="block relative aspect-[16/10] bg-zinc-100 border-b border-zinc-200 overflow-hidden group"
+              title={`Open direct image: ${directJpgUrl}`}
+            >
+              <picture>
+                <source srcset={withBase(shot.webpPath)} type="image/webp" />
+                <img
+                  src={withBase(shot.jpgPath)}
+                  alt={shot.alt}
+                  width={shot.width}
+                  height={shot.height}
+                  loading="lazy"
+                  decoding="async"
+                  class="w-full h-full object-cover object-top group-hover:scale-[1.02] transition-transform duration-200"
+                />
+              </picture>
+              <span class="absolute top-2 left-2 bg-zinc-900/85 text-white font-mono text-[10px] font-bold px-2 py-0.5 rounded">
+                {String(shot.order).padStart(2, '0')} · {shot.pageLabel}
+              </span>
+            </a>
+            <figcaption class="p-3.5 flex flex-col gap-2 flex-1">
+              <div class="flex items-start justify-between gap-2">
+                <a
+                  href={withBase(shot.pagePath)}
+                  class="font-display text-sm font-bold text-zinc-900 hover:underline leading-snug"
+                >
+                  {shot.title}
+                </a>
+              </div>
+              <p class="font-sans text-xs text-zinc-600 leading-relaxed m-0 flex-1">
+                {shot.caption}
+              </p>
+              <div class="pt-2 border-t border-zinc-100 flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-500">
+                <span>{shot.width}×{shot.height}</span>
+                <div class="flex items-center gap-2">
+                  <a href={directJpgUrl} class="underline text-zinc-700 hover:text-zinc-950">.jpg</a>
+                  <a href={directWebpUrl} class="underline text-zinc-700 hover:text-zinc-950">.webp</a>
+                </div>
+              </div>
+            </figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  </div>
+</section>

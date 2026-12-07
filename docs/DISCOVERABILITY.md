@@ -170,3 +170,23 @@ Do **not** create Wikidata entries immediately (self-created items without third
   - `linux icon themes`
   - `install dotfiles safely`
 - **Brand queries** (`0xtsoa`, `zerotsoa`, `Ny Harena RAVELOMANANTSOA`) are a secondary check that the entity signals in this document are working.
+
+---
+
+## 12. Direct Media Assets, Brand Kit & Bing Backlinks (`ruleId=110`)
+
+Bing Webmaster Tools flags *"Your site lacks inbound links from high-quality domains"* (`ruleId=110`) when too few authoritative third-party domains link to `https://0xtsoa.dev`. Because inbound links are an **off-site** authority signal, code changes alone cannot clear that warning—external domains must link to `0xtsoa.dev`.
+
+To remove every friction point when submitting 0xTsoa to software directories, awesome-lists, press articles, dotfile author READMEs, and AI crawlers, the site publishes direct, verifiable image file URLs on `0xtsoa.dev`:
+
+- **Brand & Media Kit page:** `https://0xtsoa.dev/media/` (linked from the homepage, `/about/`, `/configs/*` author boxes, and footer)
+- **Machine-readable manifest:** `https://0xtsoa.dev/media.json` (also linked via `<link rel="alternate" type="application/json">` in `<head>` and listed in `/llms.txt`)
+- **Published logos:** `/logo.png`, `/logo.webp`, `/logo-dark.png`, `/logo-dark.webp`, `/logo-square.png` (512×512), `/logo-bd-brick.svg`, `/og.png`, `/badge.svg`, and `/badge.png`
+- **Live app appearance screenshots:** 12 direct `.jpg` and `.webp` files under `/media/screenshots/01-home-hero.jpg` … `12-ci-security-rules.jpg`, rendered directly in `<img>`/`<picture>` tags and `Schema.org` `ImageObject` structured data on `/` and `/media/`.
+
+### High-Quality Inbound Link Actions (External)
+
+1. Update the Oct 21 DEV.to article links from `0xtsoa.vercel.app` to `https://0xtsoa.dev/`.
+2. Submit `https://0xtsoa.dev/` (using `/media/` for logos and screenshots) to high-authority open-source directories: **AlternativeTo**, **OpenAlternative**, **LibHunt**, **Awesome Hyprland / Awesome Dotfiles / Awesome Linux** PRs, and **Show HN**.
+3. Continue author claim outreach (`outreach/messages.md`) so upstream dotfile maintainers add the `Indexed on 0xTsoa` badge (`/badge.svg` or `/badge.png`) to their GitHub READMEs.
+

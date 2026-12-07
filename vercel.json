@@ -55,6 +55,10 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
+      "source": "/media.json",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
       "source": "/google37bb5592c065c2b0.html",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     }

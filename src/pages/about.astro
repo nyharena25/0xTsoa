@@ -9,6 +9,8 @@ const t = useTranslations(locale);
 
 const aboutUrl = new URL(withBase('/about/'), Astro.site).href;
 const siteRootUrl = new URL(withBase('/'), Astro.site).href;
+const logoPngUrl = new URL(withBase('/logo.png'), Astro.site).href;
+const ogCardUrl = new URL(withBase('/og.png'), Astro.site).href;
 
 const aboutJsonLd = {
   '@context': 'https://schema.org',
@@ -192,6 +194,51 @@ const aboutJsonLd = {
             </dd>
           </div>
         </dl>
+      </div>
+    </section>
+
+    <!-- Brand Logo & Press Assets -->
+    <section class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-4" id="brand-assets">
+      <div class="border-b border-zinc-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+          <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">06 // Brand logo &amp; press kit</h2>
+        </div>
+        <a href={withBase('/media/')} class="font-mono text-xs underline text-zinc-900 font-semibold">
+          Open full media kit &rarr;
+        </a>
+      </div>
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+        <a
+          href={logoPngUrl}
+          class="shrink-0 bg-white border border-zinc-200 rounded-lg p-3 hover:border-zinc-400 transition-colors"
+          title="Open direct PNG logo (https://0xtsoa.dev/logo.png)"
+        >
+          <picture>
+            <source srcset={withBase('/logo.webp')} type="image/webp" />
+            <img
+              src={withBase('/logo.png')}
+              alt="0xTsoa official horizontal pixel-brick wordmark logo"
+              width="1200"
+              height="420"
+              loading="lazy"
+              decoding="async"
+              class="h-11 w-auto object-contain block"
+            />
+          </picture>
+        </a>
+        <div class="flex flex-col gap-2 min-w-0">
+          <p class="font-sans text-sm text-zinc-700 leading-relaxed m-0">
+            Official 0xTsoa logos, 12 live web app screenshots, embeddable README badges, and a machine-readable JSON asset manifest are published directly on <code>0xtsoa.dev</code> for press articles, directories, and AI agents.
+          </p>
+          <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
+            <a href={logoPngUrl} class="underline text-zinc-900 font-semibold">logo.png</a>
+            <a href={new URL(withBase('/logo-square.png'), Astro.site).href} class="underline text-zinc-900">logo-square.png</a>
+            <a href={ogCardUrl} class="underline text-zinc-900">og.png</a>
+            <a href={withBase('/media/')} class="underline text-zinc-900 font-semibold">All screenshots &amp; badges &rarr;</a>
+            <a href={withBase('/media.json')} class="underline text-zinc-700">media.json</a>
+          </div>
+        </div>
       </div>
     </section>
 
