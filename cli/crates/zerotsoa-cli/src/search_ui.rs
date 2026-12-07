@@ -6,14 +6,12 @@ use crossterm::event::{
     KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use crossterm::execute;
-use crossterm::terminal::{
-    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
-};
+use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
-use ratatui::{Frame, Terminal};
+use ratatui::{Frame, Terminal, TerminalOptions, Viewport};
 use zerotsoa_core::compat::{CompatLevel, HostProfile, evaluate_index_entry};
 use zerotsoa_core::registry::{ApiV1Index, ApiV1IndexEntry, SearchFilter, SearchSort, search_entries};
 
@@ -491,7 +489,7 @@ impl CompactSearchApp {
         ]));
         f.render_widget(footer_left, footer_cols[0]);
         f.render_widget(
-            Paragraph::new(quit_label).style(theme::btn_primary()),
+            Paragraph::new(quit_label).style(theme::btn_danger()),
             footer_cols[1],
         );
     }
@@ -511,7 +509,7 @@ impl CompactSearchApp {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Min(8),
+                Constraint::Min(7),
                 Constraint::Length(3),
                 Constraint::Length(1),
             ])
@@ -522,7 +520,6 @@ impl CompactSearchApp {
                 Span::styled(format!("{} ", entry.name), theme::selected_row()),
                 Span::styled(format!("({})", entry.id), theme::label()),
             ]),
-            Line::from(""),
             Line::from(vec![
                 Span::styled("Part:          ", theme::label()),
                 Span::styled(
@@ -541,14 +538,15 @@ impl CompactSearchApp {
                     compat_style,
                 ),
             ]),
-            Line::from(""),
-            Line::from(Span::styled(entry.summary.clone(), theme::text())),
-            Line::from(""),
+            Line::from(vec![
+                Span::styled("Description:   ", theme::label()),
+                Span::styled(entry.summary.clone(), theme::text()),
+            ]),
         ];
-        for r in &compat.reasons {
+        if let Some(first_reason) = compat.reasons.first() {
             lines.push(Line::from(vec![
                 Span::styled("  • ", compat_style),
-                Span::styled(r.clone(), theme::text()),
+                Span::styled(first_reason.clone(), theme::text()),
             ]));
         }
 
@@ -610,7 +608,7 @@ impl CompactSearchApp {
             footer[0],
         );
         f.render_widget(
-            Paragraph::new(quit_lbl).style(theme::btn_primary()),
+            Paragraph::new(quit_lbl).style(theme::btn_danger()),
             footer[1],
         );
     }
@@ -650,9 +648,15 @@ pub fn run_compact_search(
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
+    execute!(stdout, EnableMouseCapture)?;
     let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::new(backend)?;
+    let inline_height = if app.offline_notice.is_some() { 14 } else { 13 };
+    let mut terminal = Terminal::with_options(
+        backend,
+        TerminalOptions {
+            viewport: Viewport::Inline(inline_height),
+        },
+    )?;
 
     let outcome = loop {
         terminal.draw(|f| app.draw(f))?;
@@ -673,12 +677,9 @@ pub fn run_compact_search(
         }
     };
 
+    let _ = terminal.clear();
     let _ = disable_raw_mode();
-    let _ = execute!(
-        terminal.backend_mut(),
-        LeaveAlternateScreen,
-        DisableMouseCapture
-    );
+    let _ = execute!(terminal.backend_mut(), DisableMouseCapture);
     let _ = terminal.show_cursor();
     Ok(outcome)
 }
