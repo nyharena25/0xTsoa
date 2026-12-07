@@ -31,7 +31,7 @@
     "bar": "Status Bar",
     "theme": "Theme",
     "deployOneLine": "Pinned Install Command:",
-    "deployCmd": "Download the installer:",
+    "deployCmd": "Install with zerotsoa CLI (Beta):",
     "readOnline": "Read it online:",
     "githubRepo": "Source Code",
     "sourceCode": "Source Code",

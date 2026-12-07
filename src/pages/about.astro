@@ -103,7 +103,7 @@ const aboutJsonLd = {
         </li>
         <li class="border border-zinc-200 rounded-lg p-4 flex flex-col gap-1">
           <strong class="font-mono text-xs uppercase tracking-wide text-zinc-900">An installer with a way back</strong>
-          Each entry gets a generated <code>install.sh</code> that previews its plan (<code>--dry-run</code>), keeps your files unless you approve, backs up what it changes and restores it with <code>--rollback</code>. GitHub signs every installer the site serves.
+          Every entry installs by default with the pure-Rust <code>zerotsoa</code> CLI (Beta) using <code>--dry-run</code> previews, BLAKE3 backups, and <code>zerotsoa rollback</code> — with an expandable GitHub-attested <code>install.sh</code> script and manual steps on every page.
         </li>
         <li class="border border-zinc-200 rounded-lg p-4 flex flex-col gap-1">
           <strong class="font-mono text-xs uppercase tracking-wide text-zinc-900">Safe install steps</strong>

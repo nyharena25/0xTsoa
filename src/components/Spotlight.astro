@@ -4,7 +4,6 @@ import CopyButton from './CopyButton.astro';
 import { useTranslations, type Locale } from '../lib/i18n';
 import { getVotesForConfig, getDiscussionUrlForConfig, upvoteLabel } from '../lib/votes';
 import { WM_LABELS, DISTRO_LABELS, hasInstallSteps, type ConfigData } from '../lib/schema';
-import { verifiedScriptCommand, downloadInstallCommand } from '../lib/install';
 import { getRepoStats } from '../lib/stats';
 import { withBase } from '../../site.config';
 
@@ -50,14 +49,11 @@ const serializedSetups = await Promise.all(configs.map(async (c, idx) => {
   const wmLabel = WM_LABELS[c.data.wm] || c.data.wm;
   const specPath = withBase(`/configs/${c.id}/`);
 
-  // Download only: the user reads the script before running it (no pipe into a shell).
-  // Reading lists have no installer: show the repo at the pinned ref instead.
+  // Default across the website: zerotsoa CLI (Beta). Reading lists show the repo at the pinned ref.
   const readOnly = !hasInstallSteps(c.data);
   const installCmd = readOnly
     ? `${c.data.source.repo.replace(/\.git$/, '')}/tree/${c.data.source.ref}`
-    : c.data.install?.script
-      ? verifiedScriptCommand(c.data.install.script)
-      : downloadInstallCommand(c.id);
+    : `zerotsoa add ${c.id}`;
 
   const realShots = c.data.screenshots.filter((s) => !s.url.endsWith('/screenshots/fallback-terminal.svg'));
   const screenshots = realShots.length > 0
@@ -268,7 +264,7 @@ const defaultSetup = serializedSetups[0];
             <CopyButton text={defaultSetup?.cmd || ''} id="spotlight-copy-btn" tone="dark" />
           </div>
           <span id="spotlight-cmd-hint" class:list={['font-mono text-[11px] text-zinc-500', defaultSetup?.readOnly && 'hidden']}>
-            Then verify it, preview with <code class="text-zinc-800">bash install.sh --dry-run</code> (or use <a href={withBase('/docs/zerotsoa-cli/')} class="underline text-zinc-800 font-semibold">zerotsoa CLI</a>), and install. Existing files are kept and backed up.
+            Preview first with <code class="text-zinc-800">zerotsoa add --dry-run</code> or launch the <a href={withBase('/docs/zerotsoa-cli/')} class="underline text-zinc-800 font-semibold">Guided TUI</a>. Backed up with BLAKE3 and undoable with <code class="text-zinc-800">zerotsoa rollback</code>.
           </span>
         </div>
 

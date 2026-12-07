@@ -344,7 +344,7 @@ const renderedSteps = (install?.steps ?? []).map((step) => ({
         <div class="border border-amber-200 bg-amber-50/70 rounded-xl p-3.5 font-mono text-[11px] text-amber-950 leading-relaxed flex flex-col gap-1.5">
           <span class="font-bold text-xs">Before you install</span>
           <span>This changes your desktop configuration{allPackages.length > 0 && ' and installs packages'}. Run it as your normal user, never with <code>sudo</code>: it asks for sudo only where a step needs it (listed below).</span>
-          <span>The guided installer shows its plan first. Files it would replace are kept unless you approve. Everything it copies, clones or appends to in your home folder is backed up and verified first, and <code>--rollback</code> restores it. Packages, sudo changes and the other commands listed under Impact are not undone.</span>
+          <span><code>zerotsoa</code> (default) checks OS compatibility, shows its plan first (<code>--dry-run</code>), keeps existing files unless you approve, backs up changes with BLAKE3, and restores them with <code>zerotsoa rollback</code>. Packages, sudo changes, and the other commands listed under Impact are not undone.</span>
         </div>
 
         <!-- Trust panel: origin, integrity, impact, recovery -->
@@ -356,119 +356,173 @@ const renderedSteps = (install?.steps ?? []).map((step) => ({
           </div>
           <div class="border border-zinc-200 rounded-xl p-3 flex flex-col gap-1 min-w-0">
             <span class="uppercase font-bold text-zinc-500 tracking-wider text-[10px]">Integrity</span>
-            <span class="text-zinc-700">Each release from <code class="text-zinc-900">main</code> builds the installers in GitHub Actions and signs them with a GitHub build attestation. Verify your download against the repository, not this website (Option B, step 2). If it does not verify, don't run it.</span>
+            <span class="text-zinc-700">The <code class="text-zinc-900">zerotsoa</code> bootstrapper verifies <code class="text-zinc-900">SHA256SUMS</code> and deploys the exact pinned commit. Standalone <code class="text-zinc-900">install.sh</code> scripts are also built in GitHub Actions and signed with a GitHub build attestation (expandable below).</span>
           </div>
           <div class="border border-zinc-200 rounded-xl p-3 flex flex-col gap-1 min-w-0">
             <span class="uppercase font-bold text-zinc-500 tracking-wider text-[10px]">Impact</span>
             {allPackages.length > 0 && <span class="text-zinc-700">Packages: <strong class="text-zinc-900">{allPackages.join(', ')}</strong>{impact.aurPackages.length > 0 && ' (some from the Arch AUR)'}</span>}
             {impact.userPaths.length > 0 && <span class="text-zinc-700 break-all">Writes: <strong class="text-zinc-900">{impact.userPaths.join(', ')}</strong></span>}
             {impact.systemCommands.map((c) => <span class="text-zinc-700 break-all">Uses sudo: <code class="text-zinc-900">{c}</code></span>)}
-            {impact.upstreamCommands.map((c) => <span class="text-zinc-700 break-all">Runs the upstream installer <code class="text-zinc-900">{c}</code>, which manages its own files. The guided installer backs up your usual desktop config folders first.</span>)}
+            {impact.upstreamCommands.map((c) => <span class="text-zinc-700 break-all">Runs the upstream installer <code class="text-zinc-900">{c}</code>, which manages its own files. 0xTsoa backs up your usual desktop config folders first.</span>)}
             {impact.execCommands.length > 0 && <span class="text-zinc-700 break-all">Also runs (not undone by rollback): {impact.execCommands.map((c, i) => <>{i > 0 && ', '}<code class="text-zinc-900">{c}</code></>)}</span>}
             {allPackages.length + impact.userPaths.length + impact.systemCommands.length + impact.upstreamCommands.length + impact.execCommands.length === 0 && <span class="text-zinc-700">Runs the commands listed in the steps below.</span>}
           </div>
           <div class="border border-zinc-200 rounded-xl p-3 flex flex-col gap-1 min-w-0">
             <span class="uppercase font-bold text-zinc-500 tracking-wider text-[10px]">Recovery</span>
-            <span class="text-zinc-700">Guided: backups in <code class="text-zinc-900">~/.local/state/0xtsoa/backups/</code>, undo with <code class="text-zinc-900">bash install.sh --rollback</code>.</span>
-            <span class="text-zinc-700">{manualBackup ? 'Manual: back up first (Option A, step 3).' : 'Manual: the steps below only write in the download folder or run listed commands.'}</span>
+            <span class="text-zinc-700">CLI (default): BLAKE3 backups + WAL recovery, undo with <code class="text-zinc-900">zerotsoa rollback</code>.</span>
+            <span class="text-zinc-700">Script / Manual: <code class="text-zinc-900">bash install.sh --rollback</code> or manual backup commands are inside the expandable sections below.</span>
           </div>
         </div>
 
-        <!-- Option A: manual, for people who want to read and run every step -->
-        <div class="flex flex-col gap-2 border border-zinc-200 rounded-xl p-3.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-mono text-xs font-bold text-zinc-900">Option A: manual install</span>
-            <span class="font-mono text-[10px] uppercase font-bold text-zinc-500 border border-zinc-200 rounded px-1.5 py-0.5">Advanced</span>
-          </div>
-          <span class="font-mono text-[11px] text-zinc-600">Read the source at the reviewed commit, back up, then run each step yourself.</span>
-          <CommandLine cmd={reviewClone} comment="# 1. clone to a review folder" />
-          <CommandLine cmd={reviewCheckout} comment="# 2. the reviewed commit" />
-          {manualBackup && <CommandLine cmd={manualBackup} comment="# 3. back up what the steps write" />}
-          {impact.upstreamCommands.length > 0 && (
-            <span class="font-mono text-[11px] text-zinc-600">Read the upstream installer in <code class="text-zinc-900">{reviewDir}</code> before running it, and every script it calls.</span>
-          )}
-          <span class="font-mono text-[11px] text-zinc-500">Then the steps. Package commands are written for Arch; on other distros use your package manager.</span>
-          <Accordion steps={renderedSteps} data={data} locale={locale} />
-        </div>
-
-        <!-- Option B: guided installer: download, verify, read, preview, install -->
-        <div class="flex flex-col gap-2 border-2 border-zinc-900 rounded-xl p-3.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-mono text-xs font-bold text-zinc-900">Option B: guided installer</span>
-            <span class="font-mono text-[10px] uppercase font-bold text-white bg-zinc-900 rounded px-1.5 py-0.5">Recommended</span>
+        <!-- Default: zerotsoa CLI (Beta) -->
+        <div class="flex flex-col gap-2.5 border-2 border-zinc-900 rounded-xl p-4 bg-white">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs sm:text-sm font-bold text-zinc-900">Install with zerotsoa CLI</span>
+              <span class="font-mono text-[10px] uppercase font-bold text-zinc-700 bg-zinc-100 border border-zinc-200 rounded px-1.5 py-0.5">BETA</span>
+            </div>
+            <span class="font-mono text-[10px] uppercase font-bold text-white bg-zinc-900 rounded px-2 py-0.5">Default · Recommended</span>
           </div>
           <span class="font-mono text-[11px] text-zinc-600 leading-relaxed">
-            The same steps as one script for any distro. It shows the plan first, keeps files you already have unless you approve replacing them,
-            and backs up everything it changes in your home folder. Never pipe it into a shell.
+            Pure-Rust static Linux binary (no <code class="text-zinc-900">sudo</code> needed). Auto-detects your distro &amp; compositor, previews every file change before writing, creates BLAKE3 backups, and rolls back cleanly.
           </span>
-          <CommandLine cmd={downloadCmd} comment="# 1. download" />
-          <CommandLine cmd={verifyCmd} comment="# 2. verify (GitHub CLI 2.49+, signed in)" />
-          <CommandLine cmd="less install.sh" comment="# 3. read it" />
-          <CommandLine cmd="bash install.sh --dry-run" comment="# 4. preview: changes nothing" />
-          <CommandLine cmd="bash install.sh" comment="# 5. install (asks first)" />
-          <CommandLine cmd="bash install.sh --rollback" comment="# undo the file changes" />
-          <div class="flex flex-wrap items-center gap-2.5 pt-1">
-            <a
-              href={scriptHref}
-              target="_blank"
-              rel="noopener"
-              class="min-h-[44px] inline-flex items-center justify-center gap-2 border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-800 px-4 py-2 rounded-lg font-mono text-xs font-semibold shadow-2xs transition-colors"
-            >
-              View script in browser
+          <CommandLine cmd="curl -fsSL https://0xtsoa.dev/install.sh | sh" comment="# 1. install zerotsoa CLI (one-time)" />
+          <CommandLine cmd={`zerotsoa add ${entry.id} --dry-run`} comment="# 2. preview plan (changes nothing)" />
+          <CommandLine cmd={`zerotsoa add ${entry.id}`} comment="# 3. install with BLAKE3 backup" />
+          <CommandLine cmd="zerotsoa rollback" comment="# undo all file changes" />
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[11px] text-zinc-600">
+            <span>Prefer an interactive interface? Run <code class="text-zinc-900 font-semibold">zerotsoa</code> for the Guided TUI or <code class="text-zinc-900 font-semibold">zerotsoa compat</code> to check OS support.</span>
+            <a href={withBase('/docs/zerotsoa-cli/')} class="underline font-semibold text-zinc-900 hover:text-black shrink-0">
+              CLI &amp; TUI Guide &rarr;
             </a>
-            <a
-              href={scriptHref}
-              download="install.sh"
-              class="min-h-[44px] inline-flex items-center justify-center gap-2 border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-800 px-4 py-2 rounded-lg font-mono text-xs font-semibold shadow-2xs transition-colors"
-            >
-              <svg class="w-4 h-4 text-zinc-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
-              </svg>
-              <span>Download install.sh</span>
-            </a>
-            <span class="font-mono text-[11px] text-zinc-500">Other options: <code class="text-zinc-800">--force</code> (replace conflicts, backed up first), <code class="text-zinc-800">--yes</code>, <code class="text-zinc-800">--help</code></span>
           </div>
         </div>
 
-        <!-- Security Notice & Hash Verification -->
-        {install.script && (
-          <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 font-mono text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
-            <div class="flex items-center gap-2">
-              <span class="w-5 h-5 rounded-md bg-amber-200 text-amber-900 font-bold flex items-center justify-center text-xs shrink-0">!</span>
-              <span>{t('spec.securityNotice')}</span>
+        <!-- Hidden by default: generated install.sh (click to reveal) -->
+        <details class="border border-zinc-200 rounded-xl bg-white overflow-hidden group">
+          <summary class="list-none [&::-webkit-details-marker]:hidden p-3.5 sm:p-4 bg-zinc-50/80 hover:bg-zinc-100/80 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors">
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-xs font-bold text-zinc-900">Guided shell script (install.sh)</span>
+                <span class="font-mono text-[10px] uppercase font-semibold text-zinc-600 bg-white border border-zinc-200 rounded px-1.5 py-0.5">Alternative</span>
+              </div>
+              <span class="font-mono text-[11px] text-zinc-500">Download, verify GitHub attestation, preview with --dry-run, and undo with --rollback.</span>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-2 shrink-0 font-mono text-[10px] uppercase font-semibold text-zinc-500">
+              <span class="hidden sm:inline group-open:hidden">Show</span>
+              <span class="hidden sm:group-open:inline">Hide</span>
+              <svg class="w-4 h-4 text-zinc-500 group-open:rotate-180 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </summary>
+
+          <div class="p-3.5 sm:p-4 border-t border-zinc-200 flex flex-col gap-2">
+            <span class="font-mono text-[11px] text-zinc-600 leading-relaxed">
+              The same steps as one standalone script for any distro. It shows the plan first, keeps files you already have unless you approve replacing them,
+              and backs up everything it changes in your home folder. Never pipe it into a shell.
+            </span>
+            <CommandLine cmd={downloadCmd} comment="# 1. download" />
+            <CommandLine cmd={verifyCmd} comment="# 2. verify (GitHub CLI 2.49+, signed in)" />
+            <CommandLine cmd="less install.sh" comment="# 3. read it" />
+            <CommandLine cmd="bash install.sh --dry-run" comment="# 4. preview: changes nothing" />
+            <CommandLine cmd="bash install.sh" comment="# 5. install (asks first)" />
+            <CommandLine cmd="bash install.sh --rollback" comment="# undo the file changes" />
+            <div class="flex flex-wrap items-center gap-2.5 pt-1">
               <a
-                href={scriptBlobUrl}
+                href={scriptHref}
                 target="_blank"
-                rel="noopener noreferrer"
-                class="underline font-semibold text-amber-950 hover:text-black"
+                rel="noopener"
+                class="min-h-[44px] inline-flex items-center justify-center gap-2 border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-800 px-4 py-2 rounded-lg font-mono text-xs font-semibold shadow-2xs transition-colors"
               >
-                {t('spec.viewSource')}
+                View script in browser
               </a>
+              <a
+                href={scriptHref}
+                download="install.sh"
+                class="min-h-[44px] inline-flex items-center justify-center gap-2 border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-800 px-4 py-2 rounded-lg font-mono text-xs font-semibold shadow-2xs transition-colors"
+              >
+                <svg class="w-4 h-4 text-zinc-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                </svg>
+                <span>Download install.sh</span>
+              </a>
+              <span class="font-mono text-[11px] text-zinc-500">Other options: <code class="text-zinc-800">--force</code> (replace conflicts, backed up first), <code class="text-zinc-800">--yes</code>, <code class="text-zinc-800">--help</code></span>
             </div>
           </div>
-        )}
+        </details>
 
-        {install.script && verifiedScriptCmd && (
-          <div class="border border-zinc-800 bg-zinc-900 text-zinc-100 p-2.5 rounded-lg flex items-center justify-between gap-2.5 font-mono text-xs shadow-inner w-full max-w-full overflow-hidden">
-            <div class="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto py-0.5">
-              <span class="text-emerald-400 font-bold select-none shrink-0">$</span>
-              <code class="text-zinc-200 select-all whitespace-nowrap font-mono text-[11px] sm:text-xs">{verifiedScriptCmd}</code>
+        <!-- Hidden by default: original creator steps & upstream script (click to reveal) -->
+        <details class="border border-zinc-200 rounded-xl bg-white overflow-hidden group">
+          <summary class="list-none [&::-webkit-details-marker]:hidden p-3.5 sm:p-4 bg-zinc-50/80 hover:bg-zinc-100/80 flex items-center justify-between gap-3 cursor-pointer select-none transition-colors">
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-xs font-bold text-zinc-900">Original from the creator (manual steps{install.script ? ' & upstream script' : ''})</span>
+                <span class="font-mono text-[10px] uppercase font-semibold text-zinc-600 bg-white border border-zinc-200 rounded px-1.5 py-0.5">Advanced</span>
+              </div>
+              <span class="font-mono text-[11px] text-zinc-500">Clone at the pinned commit, inspect every command, and run the creator&apos;s instructions manually.</span>
             </div>
-            <div class="shrink-0">
-              <CopyButton text={verifiedScriptCmd} tone="dark" />
+            <div class="flex items-center gap-2 shrink-0 font-mono text-[10px] uppercase font-semibold text-zinc-500">
+              <span class="hidden sm:inline group-open:hidden">Show</span>
+              <span class="hidden sm:group-open:inline">Hide</span>
+              <svg class="w-4 h-4 text-zinc-500 group-open:rotate-180 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
             </div>
-          </div>
-        )}
+          </summary>
 
-        {install.script && (
-          <div class="border border-zinc-200 rounded-xl bg-zinc-50 p-3 font-mono text-xs text-zinc-600 flex flex-wrap items-center justify-between gap-2">
-            <span class="font-medium">{t('spec.checksum')}</span>
-            <code class="text-zinc-900 font-semibold select-all break-all">{install.script.sha256}</code>
-            <CopyButton text={install.script.sha256} label="Copy Hash" class="py-0.5 text-[11px]" />
+          <div class="p-3.5 sm:p-4 border-t border-zinc-200 flex flex-col gap-2.5">
+            <span class="font-mono text-[11px] text-zinc-600">Read the source at the reviewed commit, back up, then run each step yourself.</span>
+            <CommandLine cmd={reviewClone} comment="# 1. clone to a review folder" />
+            <CommandLine cmd={reviewCheckout} comment="# 2. the reviewed commit" />
+            {manualBackup && <CommandLine cmd={manualBackup} comment="# 3. back up what the steps write" />}
+            {impact.upstreamCommands.length > 0 && (
+              <span class="font-mono text-[11px] text-zinc-600">Read the upstream installer in <code class="text-zinc-900">{reviewDir}</code> before running it, and every script it calls.</span>
+            )}
+            <span class="font-mono text-[11px] text-zinc-500">Then the steps. Package commands are written for Arch; on other distros use your package manager.</span>
+            <Accordion steps={renderedSteps} data={data} locale={locale} />
+
+            <!-- Original upstream script & SHA-256 verification (when provided by the creator) -->
+            {install.script && (
+              <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 font-mono text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs mt-1">
+                <div class="flex items-center gap-2">
+                  <span class="w-5 h-5 rounded-md bg-amber-200 text-amber-900 font-bold flex items-center justify-center text-xs shrink-0">!</span>
+                  <span>{t('spec.securityNotice')}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <a
+                    href={scriptBlobUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline font-semibold text-amber-950 hover:text-black"
+                  >
+                    {t('spec.viewSource')}
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {install.script && verifiedScriptCmd && (
+              <div class="border border-zinc-800 bg-zinc-900 text-zinc-100 px-3.5 py-2.5 rounded-lg flex items-center justify-between gap-3 font-mono text-xs shadow-inner w-full max-w-full overflow-hidden">
+                <div class="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto scrollbar-none py-0.5 pr-1">
+                  <span class="text-emerald-400 font-bold select-none shrink-0">$</span>
+                  <code class="text-zinc-200 select-all whitespace-nowrap font-mono text-[11px] sm:text-xs">{verifiedScriptCmd}</code>
+                </div>
+                <div class="shrink-0">
+                  <CopyButton text={verifiedScriptCmd} tone="dark" />
+                </div>
+              </div>
+            )}
+
+            {install.script && (
+              <div class="border border-zinc-200 rounded-xl bg-zinc-50 p-3 font-mono text-xs text-zinc-600 flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium">{t('spec.checksum')}</span>
+                <code class="text-zinc-900 font-semibold select-all break-all">{install.script.sha256}</code>
+                <CopyButton text={install.script.sha256} label="Copy Hash" class="py-0.5 text-[11px]" />
+              </div>
+            )}
           </div>
-        )}
+        </details>
       </div>
 
       <!-- Alternative package archives -->
