@@ -381,6 +381,15 @@
   border-radius: 6px !important;
 }
 
+.markdown-body .code-block-wrap {
+  margin-bottom: 16px;
+}
+
+.markdown-body .code-block-wrap > pre {
+  margin-bottom: 0 !important;
+  padding-right: 5.5rem !important;
+}
+
 .markdown-body code {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace !important;
 }
@@ -452,15 +461,17 @@
   border-radius: 4px;
   padding: 0.05rem 0.3rem;
 }
-.guide-prose > pre {
+.guide-prose > pre,
+.guide-prose > .code-block-wrap > pre {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.6;
   border-radius: 0.75rem;
-  padding: 1rem;
+  padding: 1rem 5.5rem 1rem 1rem;
   overflow-x: auto;
   background: var(--color-zinc-900);
   color: var(--color-zinc-100);
+  margin: 0;
 }
 .guide-prose > blockquote {
   border-left: 3px solid var(--color-zinc-300);
@@ -480,8 +491,66 @@
   vertical-align: top;
 }
 .guide-prose > table th { background: var(--color-zinc-50); color: var(--color-zinc-900); }
-.guide-prose > pre :is(.token.comment, .token.prolog) { color: var(--color-zinc-400); }
-.guide-prose > pre :is(.token.string, .token.attr-value) { color: var(--color-emerald-300); }
-.guide-prose > pre :is(.token.keyword, .token.builtin, .token.function) { color: var(--color-sky-300); }
-.guide-prose > pre :is(.token.parameter, .token.variable, .token.number) { color: var(--color-amber-300); }
-.guide-prose > pre :is(.token.operator, .token.punctuation) { color: var(--color-zinc-300); }
+.guide-prose > pre :is(.token.comment, .token.prolog),
+.guide-prose > .code-block-wrap > pre :is(.token.comment, .token.prolog) { color: var(--color-zinc-400); }
+.guide-prose > pre :is(.token.string, .token.attr-value),
+.guide-prose > .code-block-wrap > pre :is(.token.string, .token.attr-value) { color: var(--color-emerald-300); }
+.guide-prose > pre :is(.token.keyword, .token.builtin, .token.function),
+.guide-prose > .code-block-wrap > pre :is(.token.keyword, .token.builtin, .token.function) { color: var(--color-sky-300); }
+.guide-prose > pre :is(.token.parameter, .token.variable, .token.number),
+.guide-prose > .code-block-wrap > pre :is(.token.parameter, .token.variable, .token.number) { color: var(--color-amber-300); }
+.guide-prose > pre :is(.token.operator, .token.punctuation),
+.guide-prose > .code-block-wrap > pre :is(.token.operator, .token.punctuation) { color: var(--color-zinc-300); }
+
+/* Universal copy button overlay for <pre> code blocks across guides and READMEs */
+.code-block-wrap {
+  position: relative;
+}
+.code-copy-btn {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0.325rem 0.65rem;
+  border-radius: 0.375rem;
+  border: 1px solid transparent;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease;
+}
+.code-copy-btn:active {
+  transform: scale(0.96);
+}
+.code-copy-btn:focus-visible {
+  outline: 2px solid var(--color-sky-400);
+  outline-offset: 2px;
+}
+.code-copy-btn--dark {
+  background: var(--color-zinc-800);
+  border-color: var(--color-zinc-600);
+  color: var(--color-zinc-100);
+}
+.code-copy-btn--dark:hover {
+  background: var(--color-zinc-700);
+}
+.code-copy-btn--light {
+  background: #ffffff;
+  border-color: var(--color-zinc-300);
+  color: var(--color-zinc-900);
+}
+.code-copy-btn--light:hover {
+  background: var(--color-zinc-100);
+}
+.code-copy-btn[data-copied] {
+  background: var(--color-emerald-600);
+  border-color: var(--color-emerald-600);
+  color: #ffffff;
+}
