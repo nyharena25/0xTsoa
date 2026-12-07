@@ -289,6 +289,11 @@ export function describeImpact(difficulty: InstallDifficulty | null, impact: Ins
   return { changes: impactChanges(impact, packages), short: impactShort(impact, packages), undo: impactUndo(impact, packages) };
 }
 
+/** CLI install command for the pure-Rust zerotsoa client. */
+export function zerotsoaInstallCommand(id: string): string {
+  return `zerotsoa install ${id}`;
+}
+
 /** Public URL of the generated installer for a config id (`author/slug`). */
 export function installScriptPath(id: string): string {
   return `/configs/${id}/install.sh`;

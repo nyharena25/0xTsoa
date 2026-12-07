@@ -494,6 +494,28 @@ pub fn deploy_mappings(
     })
 }
 
+/// List any transactions left in `Preparing` or `Applying` status after an interrupted run.
+pub fn find_incomplete_transactions(paths: &ZeroTsoaPaths) -> Result<Vec<TransactionLog>, DeployError> {
+    let mut incomplete = Vec::new();
+    let tx_dir = paths.tx_dir();
+    if !tx_dir.is_dir() {
+        return Ok(incomplete);
+    }
+    for entry in fs::read_dir(tx_dir)? {
+        let p = entry?.path();
+        if p.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        if let Ok(tx) = serde_json::from_slice::<TransactionLog>(&fs::read(&p)?) {
+            if matches!(tx.status, TxStatus::Preparing | TxStatus::Applying) {
+                incomplete.push(tx);
+            }
+        }
+    }
+    incomplete.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(incomplete)
+}
+
 /// Reversible rollback: archives current files to `undone/<tx-id>/` and restores CAS snapshots.
 pub fn rollback_transaction(paths: &ZeroTsoaPaths, tx_id: &str) -> Result<usize, DeployError> {
     let tx_file = paths.tx_dir().join(format!("{tx_id}.json"));

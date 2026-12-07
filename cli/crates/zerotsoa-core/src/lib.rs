@@ -15,3 +15,4 @@ pub mod paths;
 pub mod publish;
 pub mod registry;
 pub mod schema;
+pub mod taps;

@@ -13,7 +13,8 @@ import SubmitCta from '../../../components/SubmitCta.astro';
 import { getCollection } from 'astro:content';
 import { getRenderedReadme, extractScreenshotsFromReadme, readmeExcerpt, nestReadmeHeadings } from '../../../lib/readme';
 import { rawToBlobUrl, blobUrl, hasInstallSteps, isAllowedImageUrl, WM_LABELS, DISTRO_LABELS, STYLE_LABELS, CATEGORY_LABELS } from '../../../lib/schema';
-import { renderCommand, verifiedScriptCommand, downloadInstallCommand, installScriptPath, installImpact, installDifficulty, attestationVerifyCommand, UPSTREAM_BACKUP_PATHS } from '../../../lib/install';
+import { renderCommand, verifiedScriptCommand, downloadInstallCommand, installScriptPath, installImpact, installDifficulty, attestationVerifyCommand, UPSTREAM_BACKUP_PATHS, effectiveInstallSteps, zerotsoaInstallCommand, installTier } from '../../../lib/install';
+import { configJsonPath } from '../../../lib/registry-api';
 import { configSeoTitle, configSeoDescription, canonicalUrlForPath } from '../../../lib/seo';
 import { getStarsForConfig, getRepoStats, maintenanceForConfig } from '../../../lib/stats';
 import { relatedConfigs, maintainedAlternatives } from '../../../lib/related';
@@ -35,7 +36,9 @@ export async function getStaticPaths() {
 const { entry } = Astro.props;
 const data = entry.data;
 // Reading lists (category resource) may have no steps: they get "Read online" instead of the installer.
-const install = hasInstallSteps(data) ? data.install : undefined;
+const install = hasInstallSteps(data)
+  ? { script: data.install?.script, steps: effectiveInstallSteps(data), packages: data.install?.packages ?? [] }
+  : undefined;
 const locale = 'en';
 const t = useTranslations(locale);
 
@@ -178,6 +181,9 @@ const verifiedScriptCmd = install?.script ? verifiedScriptCommand(install.script
 const downloadCmd = downloadInstallCommand(entry.id);
 const scriptHref = withBase(installScriptPath(entry.id));
 const verifyCmd = attestationVerifyCommand();
+const cliInstallCmd = zerotsoaInstallCommand(entry.id);
+const cliTier = installTier(data);
+const configJsonHref = configJsonPath(entry.id);
 const repoUrl = data.source.repo.replace(/\.git$/, '');
 const commitUrl = `${repoUrl}/tree/${data.source.ref}`;
 const configFileUrl = `${REPO_URL}/blob/main/configs/${entry.id}.json`;
@@ -427,6 +433,29 @@ const renderedSteps = (install?.steps ?? []).map((step) => ({
               <span>Download install.sh</span>
             </a>
             <span class="font-mono text-[11px] text-zinc-500">Other options: <code class="text-zinc-800">--force</code> (replace conflicts, backed up first), <code class="text-zinc-800">--yes</code>, <code class="text-zinc-800">--help</code></span>
+          </div>
+        </div>
+
+        <!-- Option C: zerotsoa pure-Rust CLI -->
+        <div class="flex flex-col gap-2 border border-zinc-200 rounded-xl p-3.5 bg-zinc-50/60">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-xs font-bold text-zinc-900">Option C: zerotsoa CLI (Pure Rust)</span>
+            <span class="font-mono text-[10px] uppercase font-bold text-zinc-700 border border-zinc-300 bg-white rounded px-1.5 py-0.5">
+              {cliTier ? `Tier ${cliTier}` : 'CLI'}
+            </span>
+          </div>
+          <span class="font-mono text-[11px] text-zinc-600 leading-relaxed">
+            Install, track drift, update, and roll back via the static <code class="text-zinc-900">zerotsoa</code> binary with SHA-256 verified metadata and atomic backups.
+          </span>
+          <CommandLine cmd={`${cliInstallCmd} --dry-run`} comment="# 1. preview plan (changes nothing)" />
+          <CommandLine cmd={cliInstallCmd} comment="# 2. install safely (copy mode; add --link for symlinks)" />
+          <CommandLine cmd="zerotsoa rollback" comment="# undo with one command" />
+          <div class="flex flex-wrap items-center gap-3 pt-1 font-mono text-[11px] text-zinc-600">
+            <a href={configJsonHref} target="_blank" rel="noopener" class="underline font-semibold text-zinc-900">
+              View canonical config.json
+            </a>
+            <span>·</span>
+            <span>Drift check: <code class="text-zinc-800">zerotsoa status</code> / <code class="text-zinc-800">zerotsoa diff</code></span>
           </div>
         </div>
 

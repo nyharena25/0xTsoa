@@ -86,6 +86,10 @@ impl ZeroTsoaPaths {
         self.config_dir.join("credentials.toml")
     }
 
+    pub fn taps_file(&self) -> PathBuf {
+        self.config_dir.join("taps.toml")
+    }
+
     pub fn for_testing(home: &Path) -> Self {
         Self::from_home_and_env(home.to_path_buf(), None, None, None, None, None)
     }

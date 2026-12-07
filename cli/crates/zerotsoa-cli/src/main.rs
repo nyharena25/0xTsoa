@@ -12,7 +12,8 @@ use zerotsoa_core::archive::fetch_and_extract_source;
 use zerotsoa_core::commands::{InstallAction, classify_command};
 use zerotsoa_core::deploy::{
     ConflictPolicy, DeployStrategy, PlannedFileState, TransactionLog, atomic_write_bytes,
-    deploy_mappings, expand_deploy_mappings, plan_mappings, rollback_transaction,
+    deploy_mappings, expand_deploy_mappings, find_incomplete_transactions, plan_mappings,
+    rollback_transaction,
 };
 use zerotsoa_core::github::{
     DEFAULT_UPSTREAM_OWNER, DEFAULT_UPSTREAM_REPO, GithubClient, GithubError, clear_token,
@@ -29,6 +30,7 @@ use zerotsoa_core::registry::{
     RegistryClient, RegistryError, SearchFilter, SearchSort, search_entries,
 };
 use zerotsoa_core::schema::{ConfigData, id_from_path, is_valid_slug, validate_config};
+use zerotsoa_core::taps::TapRegistry;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -1098,11 +1100,35 @@ fn run_history(filter_id: Option<&str>, json_out: bool) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run_rollback(tx_id: Option<String>, dry_run: bool) -> Result<ExitCode> {
+fn run_rollback(tx_id: Option<String>, recover: bool, dry_run: bool) -> Result<ExitCode> {
     let Some(paths) = ZeroTsoaPaths::from_env() else {
         eprintln!("HOME is not set.");
         return Ok(ExitCode::FAILURE);
     };
+
+    if recover {
+        let incomplete = find_incomplete_transactions(&paths)?;
+        if incomplete.is_empty() {
+            println!("No interrupted transactions found.");
+            return Ok(ExitCode::SUCCESS);
+        }
+        for tx in incomplete {
+            if dry_run {
+                println!(
+                    "[dry-run] Would recover interrupted transaction {} ({})",
+                    tx.id, tx.entry
+                );
+            } else {
+                let restored = rollback_transaction(&paths, &tx.id)?;
+                println!(
+                    "Recovered interrupted transaction {} ({restored} path(s) restored).",
+                    tx.id
+                );
+            }
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
     let resolved_id = match tx_id {
         Some(id) => id,
         None => {
@@ -1137,6 +1163,184 @@ fn run_rollback(tx_id: Option<String>, dry_run: bool) -> Result<ExitCode> {
 
     let restored = rollback_transaction(&paths, &resolved_id)?;
     println!("Rolled back transaction {resolved_id} ({restored} path(s) restored).");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_update(
+    registry_url: &str,
+    target_id: Option<&str>,
+    all: bool,
+    dry_run: bool,
+    force: bool,
+    yes: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let lock = Lockfile::load(&paths)?;
+    let ids: Vec<String> = if let Some(id) = target_id {
+        if !lock.entries.contains_key(id) {
+            eprintln!("Configuration '{id}' is not installed.");
+            return Ok(ExitCode::FAILURE);
+        }
+        vec![id.to_string()]
+    } else if all || lock.entries.len() == 1 {
+        lock.entries.keys().cloned().collect()
+    } else if lock.entries.is_empty() {
+        println!("No configurations installed.");
+        return Ok(ExitCode::SUCCESS);
+    } else {
+        eprintln!("Multiple configurations installed. Pass an <id> or --all.");
+        return Ok(ExitCode::from(2));
+    };
+
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(false)?;
+
+    for id in ids {
+        let locked = &lock.entries[&id];
+        let Some(remote) = index.entries.iter().find(|e| e.id == id) else {
+            eprintln!("  ! {id}: no longer present in registry");
+            continue;
+        };
+        if remote.source.git_ref == locked.git_ref {
+            if !json_out {
+                println!(
+                    "  = {id}: already up to date ({})",
+                    &locked.git_ref[..locked.git_ref.len().min(7)]
+                );
+            }
+            continue;
+        }
+        if !json_out {
+            println!(
+                "  ^ {id}: {} -> {}",
+                &locked.git_ref[..locked.git_ref.len().min(7)],
+                &remote.source.git_ref[..remote.source.git_ref.len().min(7)]
+            );
+        }
+        let use_link = locked.strategy == DeployStrategy::Symlink;
+        let code = run_install(
+            registry_url,
+            &id,
+            dry_run,
+            force,
+            yes,
+            use_link,
+            true,
+            None,
+            false,
+            json_out,
+        )?;
+        if code != ExitCode::SUCCESS {
+            return Ok(code);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_switch(
+    registry_url: &str,
+    target_id: &str,
+    dry_run: bool,
+    yes: bool,
+    json_out: bool,
+) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let client = RegistryClient::new(registry_url, &paths);
+    let index = client.fetch_index(false)?;
+    let Some(target_meta) = index.entries.iter().find(|e| e.id.eq_ignore_ascii_case(target_id)) else {
+        eprintln!("Configuration '{target_id}' not found in registry.");
+        return Ok(ExitCode::FAILURE);
+    };
+
+    let lock = Lockfile::load(&paths)?;
+    let same_slot: Vec<String> = lock
+        .entries
+        .keys()
+        .filter(|installed_id| {
+            *installed_id != &target_meta.id
+                && index.entries.iter().any(|e| {
+                    e.id == **installed_id
+                        && e.category == target_meta.category
+                        && (e.wm == target_meta.wm || target_meta.wm == "any")
+                })
+        })
+        .cloned()
+        .collect();
+
+    if !json_out && !same_slot.is_empty() {
+        println!(
+            "Switching {} ({}): rolling back active setup(s): {}",
+            target_meta.category,
+            target_meta.wm,
+            same_slot.join(", ")
+        );
+    }
+
+    for active_id in &same_slot {
+        let code = run_remove(active_id, dry_run, yes)?;
+        if code != ExitCode::SUCCESS {
+            return Ok(code);
+        }
+    }
+
+    run_install(
+        registry_url,
+        &target_meta.id,
+        dry_run,
+        true,
+        yes,
+        true,
+        true,
+        None,
+        false,
+        json_out,
+    )
+}
+
+fn run_tap(action: TapAction, json_out: bool) -> Result<ExitCode> {
+    let Some(paths) = ZeroTsoaPaths::from_env() else {
+        eprintln!("HOME is not set.");
+        return Ok(ExitCode::FAILURE);
+    };
+    let mut reg = TapRegistry::load(&paths)?;
+    match action {
+        TapAction::Add { repo } => {
+            let entry = reg.add(&repo)?;
+            reg.save(&paths)?;
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&entry)?);
+            } else {
+                println!("Added tap '{}' ({})", entry.name, entry.url);
+            }
+        }
+        TapAction::Remove { repo } => {
+            let removed = reg.remove(&repo)?;
+            reg.save(&paths)?;
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&removed)?);
+            } else {
+                println!("Removed tap '{}'", removed.name);
+            }
+        }
+        TapAction::List => {
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&reg.taps)?);
+            } else if reg.taps.is_empty() {
+                println!("No custom taps registered (default: https://0xtsoa.dev).");
+            } else {
+                for t in &reg.taps {
+                    println!("{:<32} {}", t.name, t.url);
+                }
+            }
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -1465,7 +1669,19 @@ fn main() -> Result<ExitCode> {
             cli.json,
         ),
 
+        Commands::Update {
+            id,
+            all,
+            dry_run,
+            force,
+            yes,
+        } => run_update(&cli.registry, id.as_deref(), all, dry_run, force, yes, cli.json),
+
         Commands::Remove { id, dry_run, yes } => run_remove(&id, dry_run, yes),
+
+        Commands::Switch { id, dry_run, yes } => {
+            run_switch(&cli.registry, &id, dry_run, yes, cli.json)
+        }
 
         Commands::Status => run_status(cli.json),
 
@@ -1473,9 +1689,16 @@ fn main() -> Result<ExitCode> {
 
         Commands::History { id } => run_history(id.as_deref(), cli.json),
 
-        Commands::Rollback { tx_id, dry_run, .. } => run_rollback(tx_id, dry_run),
+        Commands::Rollback {
+            tx_id,
+            recover,
+            dry_run,
+            ..
+        } => run_rollback(tx_id, recover, dry_run),
 
         Commands::Bundle { action } => run_bundle(&cli.registry, action, cli.json),
+
+        Commands::Tap { action } => run_tap(action, cli.json),
 
         Commands::Login { with_token } => run_login(with_token),
 
