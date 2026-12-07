@@ -4,7 +4,7 @@ h1: How to install dotfiles safely and roll back
 label: Install safely
 description: What a dotfiles install really changes on your system, how to preview it before anything happens, and how to undo it with backups and a rollback.
 published: 2026-10-25
-updated: 2026-10-25
+updated: 2026-12-08
 topics: [dotfiles, hyprland]
 faq:
   - q: Is it safe to run someone else's dotfiles install script?
@@ -153,6 +153,18 @@ You do not need an installer at all. The safest manual install takes one part at
 4. Move on to the next part only once the previous one does.
 
 If you plan to keep and change the setup, put it under version control from day one. A dotfiles manager keeps your files in a Git repository and links or copies them into place, so going back is a `git checkout` away. GNU Stow links folders into place, [chezmoi](/configs/twpayne/chezmoi/) manages templates and differences between machines, [yadm](/configs/yadm-dev/yadm/) wraps Git around your home folder, and [Dotbot](/configs/anishathalye/dotbot/) and [Dotter](/configs/supercuber/dotter/) install from a config file.
+
+## Or use the `zerotsoa` CLI
+
+If you prefer not to download scripts by hand, the pure-Rust `zerotsoa` CLI gives you the same preview, backups, and rollback from one tool — plus automatic OS compatibility checks and an isolated `--sandbox-preview` mode:
+
+```bash
+zerotsoa add alexays/waybar --dry-run
+zerotsoa add alexays/waybar -y
+zerotsoa rollback
+```
+
+Read the [ZeroTsoa CLI guide](/docs/zerotsoa-cli/) for the guided terminal interface, compact inline search, and complete command reference.
 
 ## A short checklist
 

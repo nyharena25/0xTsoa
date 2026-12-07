@@ -87,7 +87,8 @@ Each configuration page brings together everything needed to inspect and reprodu
 - <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/check-circle-dark.svg"><img src=".github/assets/icons/check-circle.svg" width="20" height="20" align="top" alt="Voting engine icon"></picture> **GitHub Issues Upvote Engine**: Each configuration has a dedicated GitHub issue labeled `vote` (`[0xTsoa] <author>/<slug>`). `+1` reactions (one per GitHub user) are tallied at build time into `src/generated/votes.json` and drive the Top 5 Spotlight.
 - <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/refresh-cw-dark.svg"><img src=".github/assets/icons/refresh-cw.svg" width="20" height="20" align="top" alt="Synchronizer icon"></picture> **Sanitized README Snapshot & Nightly Upstream Sync**: Fetches and sanitizes upstream README files at `source.ref`, translates volatile `private-user-images.githubusercontent.com` links into permanent `github.com/user-attachments/assets/<uuid>` URLs, resolves relative paths, and opens a nightly pull request (`bot/upstream-sync`) when upstream refs advance while updating `src/generated/repo-stats.json`.
 - <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/palette-dark.svg"><img src=".github/assets/icons/palette.svg" width="20" height="20" align="top" alt="Design system icon"></picture> **Neo-Brutalist Paper and Ink Design**: High-contrast, WCAG AAA accessible interface built with *Space Grotesk*, *Geist Variable*, *JetBrains Mono Variable*, and custom *BD Brick* typography.
-- <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/search-dark.svg"><img src=".github/assets/icons/search.svg" width="20" height="20" align="top" alt="Search engine icon"></picture> **Instant Client Filtering and Offline Search**: Multi-facet filtering across 17 desktop categories, 21 window managers, 14 aesthetic styles, and 13 distributions, paired with Pagefind static full-text search and a public `/index.json` catalogue endpoint.
+- <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/search-dark.svg"><img src=".github/assets/icons/search.svg" width="20" height="20" align="top" alt="Search engine icon"></picture> **Instant Client Filtering and Offline Search**: Multi-facet filtering across 17 desktop categories, 21 window managers, 14 aesthetic styles, and 13 distributions, paired with Pagefind static full-text search, curated `/docs/` guides (including [`/docs/zerotsoa-cli/`](https://0xtsoa.dev/docs/zerotsoa-cli/)), and Static Registry API v1 (`/api/v1/index.json`, `/api/v1/packages.json`, `/api/v1/manifest.sha256`).
+- <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/terminal-dark.svg"><img src=".github/assets/icons/terminal.svg" width="20" height="20" align="top" alt="ZeroTsoa CLI icon"></picture> **Pure-Rust `zerotsoa` CLI, Guided TUI & Compatibility Bot**: Single static Linux binary (`x86_64` and `aarch64`, zero C/OpenSSL dependencies) with a 3-step beginner TUI (`zerotsoa`), compact inline search (`zerotsoa search`), instant safe installs (`zerotsoa add`), BLAKE3 backups + WAL rollback (`zerotsoa rollback`), offline resilience, custom registry taps, creator auto-PR publishing (`zerotsoa publish`), and a 6-distro PR Compatibility Bot (`zerotsoa registry compat-bot`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/section-divider-dark.svg">
@@ -272,10 +273,11 @@ npm run preview
 <a id="submitting-a-setup"></a>
 ## <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/icons/git-pull-request-dark.svg"><img src=".github/assets/icons/git-pull-request.svg" width="20" height="20" align="top" alt="Submitting a Setup icon"></picture> Submitting a Setup
 
-You can add your Linux desktop setup, theme, bar, launcher, or tool in two ways:
+You can add your Linux desktop setup, theme, bar, launcher, or tool in three ways:
 
-1. **No-Code Issue Form (Recommended)**: Open the [Submit a Linux Desktop Project](https://github.com/nyharena25/0xTsoa/issues/new?template=new-config.yml) issue template. Fill in your repository URL, commit SHA or version tag, screenshot URLs, and installation commands. Our `issue-to-pr.yml` workflow generates `configs/<your-username>/<slug>.json`, computes any missing script SHA-256 checksum, validates the file, and opens a pull request for you.
-2. **Direct Pull Request**: Fork the repository, create `configs/<your-github-username>/<slug>.json` conforming to [`schema/config.schema.json`](./schema/config.schema.json), run `npm run validate`, and open a pull request.
+1. **Instant CLI Publishing (`zerotsoa publish`)**: Authenticate once (`zerotsoa login`), run `zerotsoa publish --dry-run` inside your dotfiles repository to auto-discover and validate a Schema v1.1 manifest locally, then run `zerotsoa publish` to open a pull request directly against `dev`.
+2. **No-Code Issue Form**: Open the [Submit a Linux Desktop Project](https://github.com/nyharena25/0xTsoa/issues/new?template=new-config.yml) issue template. Fill in your repository URL, commit SHA or version tag, screenshot URLs, and installation commands. Our `issue-to-pr.yml` workflow generates `configs/<your-username>/<slug>.json`, computes any missing script SHA-256 checksum, validates the file, and opens a pull request against `dev`.
+3. **Direct Pull Request**: Fork the repository, create `configs/<your-github-username>/<slug>.json` conforming to [`schema/config.schema.json`](./schema/config.schema.json), run `npm run validate` (or `zerotsoa validate`), and open a pull request targeting **`dev`**.
 
 Read the complete [Contribution Guide](./CONTRIBUTING.md) for the full JSON schema table, screenshot host rules, and review workflow.
 
@@ -290,7 +292,7 @@ Read the complete [Contribution Guide](./CONTRIBUTING.md) for the full JSON sche
 
 Join the 0xTsoa community to share rices, request configurations, ask troubleshooting questions, and vote on setups:
 
-- **Documentation Wiki**: [github.com/nyharena25/0xTsoa/wiki](https://github.com/nyharena25/0xTsoa/wiki)
+- **Documentation Wiki**: [github.com/nyharena25/0xTsoa/wiki](https://github.com/nyharena25/0xTsoa/wiki) (including [ZeroTsoa CLI & TUI Reference](https://github.com/nyharena25/0xTsoa/wiki/ZeroTsoa-CLI-and-TUI))
 - **GitHub Discussions**: [github.com/nyharena25/0xTsoa/discussions](https://github.com/nyharena25/0xTsoa/discussions)
 - **Community Upvote Issues**: [Vote Issues (`label:vote`)](https://github.com/nyharena25/0xTsoa/issues?q=is%3Aissue+label%3Avote)
 

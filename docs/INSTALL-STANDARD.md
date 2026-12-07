@@ -1,6 +1,8 @@
 # Install-step standard
 
-Every entry's `install.steps` become two things: the manual steps on its page, and a generated `install.sh` that other people run on their own machines. Entries come from many developers, so the steps follow one standard. CI checks it on every pull request (`src/lib/install-lint.ts`, run by `npm run validate`), and the issue bot sends errors back to the issue before any pull request is opened.
+Every entry's `install.steps` become three things: the manual steps on its page, a generated `install.sh`, and the execution plan run by the pure-Rust `zerotsoa` CLI (`zerotsoa add` / `zerotsoa install`). Entries come from many developers, so the steps follow one standard. CI checks it on every pull request in both TypeScript (`src/lib/install-lint.ts`, run by `npm run validate`) and Rust (`zerotsoa validate`, sharing the same parity fixtures), and the issue bot sends errors back to the issue before any pull request is opened.
+
+Entries can also include an optional Schema v1.1 declarative `deploy` block (Tier 1 native file mappings deployed by `zerotsoa` without shell execution, with `$HOME` path-jail and BLAKE3 rollback guarantees).
 
 - **Errors** fail CI. Fix them, or turn the command into a `#` note.
 - **Warnings** are shown on the pull request. They are fine when there is no better option, but the reviewer reads them.
