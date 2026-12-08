@@ -10,6 +10,7 @@ import AtAGlance from '../../../components/AtAGlance.astro';
 import RelatedSetups from '../../../components/RelatedSetups.astro';
 import AuthorBox from '../../../components/AuthorBox.astro';
 import SubmitCta from '../../../components/SubmitCta.astro';
+import BetaBadge from '../../../components/BetaBadge.astro';
 import { getCollection } from 'astro:content';
 import { getRenderedReadme, extractScreenshotsFromReadme, readmeExcerpt, nestReadmeHeadings } from '../../../lib/readme';
 import { rawToBlobUrl, blobUrl, hasInstallSteps, isAllowedImageUrl, WM_LABELS, DISTRO_LABELS, STYLE_LABELS, CATEGORY_LABELS } from '../../../lib/schema';
@@ -377,9 +378,9 @@ const renderedSteps = (install?.steps ?? []).map((step) => ({
         <!-- Default: zerotsoa CLI (Beta) -->
         <div class="flex flex-col gap-2.5 border-2 border-zinc-900 rounded-xl p-4 bg-white">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="font-mono text-xs sm:text-sm font-bold text-zinc-900">Install with zerotsoa CLI</span>
-              <span class="font-mono text-[10px] uppercase font-bold text-zinc-700 bg-zinc-100 border border-zinc-200 rounded px-1.5 py-0.5">BETA</span>
+              <BetaBadge version link />
             </div>
             <span class="font-mono text-[10px] uppercase font-bold text-white bg-zinc-900 rounded px-2 py-0.5">Default · Recommended</span>
           </div>

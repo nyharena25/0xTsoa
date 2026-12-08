@@ -3,6 +3,7 @@
 // pages and the catalogue. The button opens the issue form directly; the bot turns it into a PR.
 import { formPicks, type SubmitContext } from '../lib/submit-links';
 import { NEW_CONFIG_ISSUE_URL, withBase } from '../../site.config';
+import BetaBadge from './BetaBadge.astro';
 
 interface Props {
   heading: string;
@@ -18,7 +19,7 @@ const picks = formPicks(context);
   <div class="flex flex-col gap-1 min-w-0 flex-1">
     <p class="font-mono text-xs sm:text-sm font-bold text-zinc-900 m-0">{heading}</p>
     <p class="font-sans text-sm text-zinc-600 leading-relaxed m-0">
-      Run <code class="font-mono text-xs bg-white border border-zinc-200 px-1.5 py-0.5 rounded text-zinc-900">zerotsoa publish</code> inside your dotfiles repo, or fill in one form — no JSON needed. A bot opens the pull request for you, credited to your GitHub account.
+      Run <code class="font-mono text-xs bg-white border border-zinc-200 px-1.5 py-0.5 rounded text-zinc-900">zerotsoa publish</code> <BetaBadge size="xs" class="mx-0.5" /> inside your dotfiles repo, or fill in one form — no JSON needed. A bot opens the pull request for you, credited to your GitHub account.
       {picks.length > 0 && (
         <span>
           {' '}In the form, pick{' '}

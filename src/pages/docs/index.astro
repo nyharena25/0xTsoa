@@ -1,6 +1,7 @@
 ---
 // Docs index: the guides (guides/*.mdx) under "Start here", then every published topic page, grouped (TOPIC_GROUPS in src/lib/topics.ts).
 import Base from '../../layouts/Base.astro';
+import BetaBadge from '../../components/BetaBadge.astro';
 import { getCollection } from 'astro:content';
 import { liveTopics, topicPath, topicText, TOPIC_GROUPS } from '../../lib/topics';
 import { START_HERE_GUIDE } from '../../lib/guides';
@@ -62,7 +63,7 @@ const jsonLd = [
     <header class="flex flex-col gap-3 max-w-3xl">
       <h1 class="font-display text-3xl sm:text-4xl font-bold text-zinc-900 tracking-tight m-0" data-page-title="true">Docs</h1>
       <p class="font-sans text-base sm:text-lg text-zinc-700 leading-relaxed m-0">
-        Guides to customizing a Linux desktop and managing configurations with the <code class="font-mono text-zinc-900">zerotsoa</code> CLI. Each guide compares what an install changes on your system, how to verify compatibility, and how to undo it safely.
+        Guides to customizing a Linux desktop and managing configurations with the <code class="font-mono text-zinc-900">zerotsoa</code> CLI <BetaBadge size="xs" version link class="mx-0.5" />. Each guide compares what an install changes on your system, how to verify compatibility, and how to undo it safely.
       </p>
     </header>
 
@@ -76,7 +77,10 @@ const jsonLd = [
                 href={withBase(topicPath(g.id))}
                 class="group h-full flex flex-col gap-2 bg-white border border-zinc-200 rounded-xl p-4 sm:p-5 shadow-xs hover:border-zinc-400 hover:shadow-sm transition-[border-color,box-shadow] no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               >
-                <span class="font-display text-lg font-bold text-zinc-900 group-hover:underline">{g.data.h1}</span>
+                <span class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-display text-lg font-bold text-zinc-900 group-hover:underline">{g.data.h1}</span>
+                  {g.id === 'zerotsoa-cli' && <BetaBadge size="xs" version />}
+                </span>
                 <span class="font-sans text-sm text-zinc-600 leading-relaxed">{g.data.description}</span>
                 <span class="mt-auto pt-1 font-mono text-xs font-semibold text-zinc-900">Read the guide &rarr;</span>
               </a>

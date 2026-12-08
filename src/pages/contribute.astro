@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import CopyButton from '../components/CopyButton.astro';
 import CommandLine from '../components/CommandLine.astro';
 import BdBrickLogo from '../components/BdBrickLogo.astro';
+import BetaBadge from '../components/BetaBadge.astro';
 import { useTranslations } from '../lib/i18n';
 import { NEW_CONFIG_ISSUE_URL, REPO_URL, ALLOWED_IMAGE_HOSTS, withBase } from '../../site.config';
 import { CATEGORIES } from '../lib/schema';
@@ -72,7 +73,10 @@ const contributeJsonLd = {
         <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">
           Method 0 // Instant Publish via zerotsoa CLI
         </h2>
-        <span class="bg-zinc-900 text-white font-mono text-[10px] px-2 py-0.5 rounded font-medium">CLI_BETA · FASTEST</span>
+        <div class="flex items-center gap-1.5">
+          <BetaBadge version link />
+          <span class="bg-zinc-900 text-white font-mono text-[10px] px-2 py-0.5 rounded font-medium uppercase tracking-wider">FASTEST</span>
+        </div>
       </div>
       <p class="font-sans text-sm text-zinc-600 leading-relaxed m-0">
         Already keep your dotfiles in Git? The pure-Rust <code class="font-mono text-xs bg-zinc-100 px-1 py-0.5 rounded text-zinc-900">zerotsoa</code> CLI auto-discovers your repo, validates locally with full CI parity, and opens a pull request directly against <code class="font-mono text-xs bg-zinc-100 px-1 py-0.5 rounded text-zinc-900">dev</code> (where PR ownership and 6-distro compatibility checks run automatically).

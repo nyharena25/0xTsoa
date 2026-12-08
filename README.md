@@ -20,8 +20,8 @@
     <a href="https://0xtsoa.dev">
       <img src="https://img.shields.io/badge/LIVE_PLATFORM-0xtsoa.dev-86dbce?style=for-the-badge&logo=vercel&logoColor=D9E0EE&labelColor=1E202B" alt="Live Platform: 0xtsoa.dev" />
     </a>
-    <a href="https://0xtsoa.dev/docs/zerotsoa-cli/">
-      <img src="https://img.shields.io/badge/ZEROTSOA_CLI-BETA_(RUST)-8ad7eb?style=for-the-badge&logo=rust&logoColor=D9E0EE&labelColor=1E202B" alt="ZeroTsoa CLI: Beta (Rust)" />
+    <a href="https://github.com/nyharena25/0xTsoa/releases/tag/cli-v0.1.0-beta.1">
+      <img src="https://img.shields.io/badge/ZEROTSOA_CLI-BETA_v0.1.0--beta.1-f59e0b?style=for-the-badge&logo=rust&logoColor=1E202B&labelColor=1E202B" alt="ZeroTsoa CLI: Beta v0.1.0-beta.1" />
     </a>
     <a href="https://github.com/nyharena25/0xTsoa/actions/workflows/validate.yml">
       <img src="https://img.shields.io/github/actions/workflow/status/nyharena25/0xTsoa/validate.yml?branch=main&style=for-the-badge&label=CI%20VALIDATION&color=8ad7eb&logo=githubactions&logoColor=D9E0EE&labelColor=1E202B" alt="CI Validation Status" />
@@ -41,6 +41,7 @@
     <a href="https://0xtsoa.dev/"><b>Explore Platform</b></a> ·
     <a href="https://0xtsoa.dev/catalogue/"><b>Browse Catalogue</b></a> ·
     <a href="https://0xtsoa.dev/docs/zerotsoa-cli/"><b>CLI Guide (Beta)</b></a> ·
+    <a href="https://github.com/nyharena25/0xTsoa/releases/tag/cli-v0.1.0-beta.1"><b>CLI Beta Release</b></a> ·
     <a href="https://0xtsoa.dev/docs/"><b>Docs</b></a> ·
     <a href="#what-is-0xtsoa"><b>What is 0xTsoa</b></a> ·
     <a href="#key-highlights"><b>Key Highlights</b></a> ·

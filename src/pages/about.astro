@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import BdBrickLogo from '../components/BdBrickLogo.astro';
+import BetaBadge from '../components/BetaBadge.astro';
 import { useTranslations } from '../lib/i18n';
 import { withBase, REPO_URL } from '../../site.config';
 
@@ -75,13 +76,13 @@ const aboutJsonLd = {
           <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">01 // What is 0xTsoa</h2>
         </div>
       <p class="font-sans text-sm text-zinc-700 leading-relaxed">
-        <strong>0xTsoa</strong> (pronounced <strong>ZeroTsoa</strong>) is an open registry and pure-Rust CLI manager (<code class="font-mono text-xs bg-zinc-100 px-1 py-0.5 rounded text-zinc-900">zerotsoa</code>, currently in Beta) for Linux desktop setups: complete dotfiles, window managers,
+        <strong>0xTsoa</strong> (pronounced <strong>ZeroTsoa</strong>) is an open registry and pure-Rust CLI manager (<code class="font-mono text-xs bg-zinc-100 px-1 py-0.5 rounded text-zinc-900">zerotsoa</code> <BetaBadge size="xs" version link class="mx-0.5" />) for Linux desktop setups: complete dotfiles, window managers,
         bars, launchers, GTK, icon and cursor themes, color schemes and tools, for Wayland and X11. Every entry shows what installing it changes on
         your system, verifies OS compatibility, and backs up files so you can undo any change with one command.
       </p>
       <p class="font-sans text-sm text-zinc-600 leading-relaxed">
         New to customizing Linux? Start with <a href={withBase('/docs/')} class="underline text-zinc-900 font-semibold">the guides</a>, try the
-        <a href={withBase('/docs/zerotsoa-cli/')} class="underline text-zinc-900 font-semibold">ZeroTsoa CLI (Beta)</a>, or browse
+        <a href={withBase('/docs/zerotsoa-cli/')} class="underline text-zinc-900 font-semibold">ZeroTsoa CLI</a> <BetaBadge size="xs" class="mx-0.5" />, or browse
         <a href={withBase('/catalogue/')} class="underline text-zinc-900 font-semibold">the catalogue</a>.
       </p>
     </section>
@@ -103,7 +104,7 @@ const aboutJsonLd = {
         </li>
         <li class="border border-zinc-200 rounded-lg p-4 flex flex-col gap-1">
           <strong class="font-mono text-xs uppercase tracking-wide text-zinc-900">An installer with a way back</strong>
-          Every entry installs by default with the pure-Rust <code>zerotsoa</code> CLI (Beta) using <code>--dry-run</code> previews, BLAKE3 backups, and <code>zerotsoa rollback</code> — with an expandable GitHub-attested <code>install.sh</code> script and manual steps on every page.
+          Every entry installs by default with the pure-Rust <code>zerotsoa</code> CLI <BetaBadge size="xs" class="mx-0.5" /> using <code>--dry-run</code> previews, BLAKE3 backups, and <code>zerotsoa rollback</code> — with an expandable GitHub-attested <code>install.sh</code> script and manual steps on every page.
         </li>
         <li class="border border-zinc-200 rounded-lg p-4 flex flex-col gap-1">
           <strong class="font-mono text-xs uppercase tracking-wide text-zinc-900">Safe install steps</strong>

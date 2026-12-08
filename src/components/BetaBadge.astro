@@ -1,0 +1,70 @@
+---
+import { REPO_URL } from '../../site.config';
+
+export const CLI_BETA_VERSION = 'v0.1.0-beta.1';
+export const CLI_BETA_TAG = 'cli-v0.1.0-beta.1';
+export const CLI_BETA_RELEASE_URL = `${REPO_URL}/releases/tag/${CLI_BETA_TAG}`;
+
+interface Props {
+  /** Include the beta version number (e.g., BETA · v0.1.0-beta.1) */
+  version?: boolean;
+  /** Render as a clickable link to the GitHub Beta Pre-release */
+  link?: boolean;
+  /** Visual size: compact inline pill ("xs") or standard section pill ("sm") */
+  size?: 'xs' | 'sm';
+  /** Color variant: warm amber pill ("amber") or dark slate pill ("dark") */
+  variant?: 'amber' | 'dark';
+  /** Extra utility classes */
+  class?: string;
+}
+
+const {
+  version = false,
+  link = false,
+  size = 'sm',
+  variant = 'amber',
+  class: className = '',
+} = Astro.props;
+
+const baseClass =
+  'inline-flex items-center font-mono font-bold uppercase tracking-wider rounded border leading-none whitespace-nowrap align-middle no-underline transition-colors';
+
+const sizeClass =
+  size === 'xs'
+    ? 'gap-1 px-1.5 py-0.5 text-[9.5px]'
+    : 'gap-1.5 px-2 py-0.5 text-[10px]';
+
+const variantClass =
+  variant === 'dark'
+    ? 'bg-amber-500/15 text-amber-300 border-amber-400/40 hover:bg-amber-500/25'
+    : 'bg-amber-50 text-amber-950 border-amber-300/90 hover:bg-amber-100';
+
+const dotClass =
+  size === 'xs'
+    ? 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0'
+    : 'w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0';
+
+const label = version ? `BETA · ${CLI_BETA_VERSION}` : 'BETA';
+const title = `zerotsoa CLI ${CLI_BETA_VERSION} — Public Beta Pre-release`;
+---
+
+{link ? (
+  <a
+    href={CLI_BETA_RELEASE_URL}
+    target="_blank"
+    rel="noopener noreferrer"
+    title={title}
+    class:list={[baseClass, sizeClass, variantClass, className]}
+  >
+    <span class={dotClass} aria-hidden="true"></span>
+    <span>{label}</span>
+  </a>
+) : (
+  <span
+    title={title}
+    class:list={[baseClass, sizeClass, variantClass, className]}
+  >
+    <span class={dotClass} aria-hidden="true"></span>
+    <span>{label}</span>
+  </span>
+)}

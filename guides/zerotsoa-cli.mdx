@@ -20,7 +20,9 @@ faq:
 draft: false
 ---
 
-**0xTsoa** started as a curated directory of Linux desktop setups. With the **`zerotsoa`** pure-Rust CLI, static SHA-256 Registry API v1, and automated compatibility auditing, it now operates as a complete, zero-database configuration manager for all <RegistryStat kind="entries" /> entries in the registry.
+> **Public Beta Pre-release (`v0.1.0-beta.1`):** The `zerotsoa` pure-Rust CLI is currently in public beta testing on Linux (`x86_64` and `aarch64`). Preview any deployment with `--dry-run` or `--sandbox-preview`, verify checksums via `SHA256SUMS`, and check the [GitHub Beta Release (`cli-v0.1.0-beta.1`)](https://github.com/nyharena25/0xTsoa/releases/tag/cli-v0.1.0-beta.1) for binaries, build attestations, and issue reporting.
+
+**0xTsoa** started as a curated directory of Linux desktop setups. With the **`zerotsoa`** pure-Rust CLI (`v0.1.0-beta.1`), static SHA-256 Registry API v1, and automated compatibility auditing, it now operates as a complete, zero-database configuration manager for all <RegistryStat kind="entries" /> entries in the registry.
 
 Every setup remains pinned to an immutable Git commit, every file change is backed up and verifiable before it touches `$HOME`, and every install can be audited or rolled back cleanly. If you are new to Linux customization, start with [what is ricing](/docs/ricing/) or [how to install dotfiles safely](/docs/install-dotfiles-safely/) alongside this reference.
 
@@ -40,7 +42,11 @@ The platform upgrade introduces six tightly integrated layers across the CLI, re
 Install the static `zerotsoa` binary (verified against `SHA256SUMS` before extracting into `~/.local/bin`, with no `sudo` required):
 
 ```bash
+# Install latest Beta CLI release (auto-resolves latest cli-v* tag, verifies SHA-256)
 curl -fsSL https://0xtsoa.dev/install.sh | sh
+
+# Or pin the exact Beta pre-release tag
+ZEROTSOA_VERSION=cli-v0.1.0-beta.1 curl -fsSL https://0xtsoa.dev/install.sh | sh
 ```
 
 Once installed, choose the workflow that matches how you work:

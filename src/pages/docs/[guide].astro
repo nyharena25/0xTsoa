@@ -3,6 +3,7 @@
 // live registry data through <Compare>, <WhatItChanges> and <RegistryStat>. Topic pages share the
 // /docs/ namespace, so a guide slug may never be a topic slug.
 import Base from '../../layouts/Base.astro';
+import BetaBadge, { CLI_BETA_RELEASE_URL, CLI_BETA_VERSION } from '../../components/BetaBadge.astro';
 import CompareTable from '../../components/docs/CompareTable.astro';
 import WhatItChanges from '../../components/docs/WhatItChanges.astro';
 import RegistryStat from '../../components/docs/RegistryStat.astro';
@@ -103,6 +104,19 @@ const jsonLd = [
 
     <header class="flex flex-col gap-3 max-w-3xl">
       {data.draft && <p class="font-mono text-[11px] uppercase font-bold text-amber-700 m-0">Draft: only visible in astro dev</p>}
+      {guide.id === 'zerotsoa-cli' && (
+        <div class="flex flex-wrap items-center gap-2">
+          <BetaBadge version link />
+          <a
+            href={CLI_BETA_RELEASE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-mono text-[11px] text-zinc-600 hover:text-zinc-900 underline"
+          >
+            GitHub Pre-release {CLI_BETA_VERSION} &rarr;
+          </a>
+        </div>
+      )}
       <h1 class="font-display text-2xl sm:text-4xl font-bold text-zinc-900 tracking-tight m-0" data-page-title="true">{data.h1}</h1>
       <p class="font-sans text-base sm:text-lg text-zinc-700 leading-relaxed m-0">{data.description}</p>
       <p class="font-mono text-[11px] text-zinc-500 m-0 flex flex-wrap gap-x-2 gap-y-1">

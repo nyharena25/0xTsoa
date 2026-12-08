@@ -1,6 +1,7 @@
 ---
 import { getImage } from 'astro:assets';
 import CopyButton from './CopyButton.astro';
+import BetaBadge from './BetaBadge.astro';
 import { useTranslations, type Locale } from '../lib/i18n';
 import { getVotesForConfig, getDiscussionUrlForConfig, upvoteLabel } from '../lib/votes';
 import { WM_LABELS, DISTRO_LABELS, hasInstallSteps, type ConfigData } from '../lib/schema';
@@ -254,9 +255,14 @@ const defaultSetup = serializedSetups[0];
 
         <!-- 1-Line Deployment Command Card -->
         <div class="flex flex-col gap-2">
-          <span id="spotlight-cmd-label" class="font-mono text-xs text-zinc-600 font-medium">
-            {defaultSetup?.cmdLabel}
-          </span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="spotlight-cmd-label" class="font-mono text-xs text-zinc-600 font-medium">
+              {defaultSetup?.cmdLabel}
+            </span>
+            <span id="spotlight-cmd-beta" class:list={[defaultSetup?.readOnly && 'hidden']}>
+              <BetaBadge size="xs" version link />
+            </span>
+          </div>
           <div class="border border-zinc-800 bg-zinc-900 text-zinc-100 p-2.5 rounded-lg flex items-center justify-between gap-3 font-mono text-xs shadow-inner">
             <code aria-labelledby="spotlight-cmd-label" class="text-zinc-200 truncate select-all flex-1" id="spotlight-cmd">
               {defaultSetup?.cmd}
@@ -533,6 +539,7 @@ const defaultSetup = serializedSetups[0];
 
     const cmdLabel = document.getElementById('spotlight-cmd-label');
     if (cmdLabel) cmdLabel.textContent = s.cmdLabel;
+    document.getElementById('spotlight-cmd-beta')?.classList.toggle('hidden', s.readOnly);
     document.getElementById('spotlight-cmd-hint')?.classList.toggle('hidden', s.readOnly);
 
     const copyBtn = document.getElementById('spotlight-copy-btn');

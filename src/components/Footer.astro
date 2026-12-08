@@ -2,6 +2,7 @@
 import { useTranslations } from '../lib/i18n';
 import { withBase, REPO_URL } from '../../site.config';
 import BdBrickLogo from './BdBrickLogo.astro';
+import BetaBadge from './BetaBadge.astro';
 import TopicLinks from './TopicLinks.astro';
 
 interface Props {
@@ -35,7 +36,12 @@ const link = 'inline-block py-1 text-zinc-600 hover:text-zinc-900 transition-col
       <ul class="flex flex-col">
         <li><a href={withBase('/catalogue/')} class={link}>Catalogue</a></li>
         <li><a href={withBase('/docs/')} class={link}>{t('nav.docs')}</a></li>
-        <li><a href={withBase('/docs/zerotsoa-cli/')} class={link}>ZeroTsoa CLI (Beta)</a></li>
+        <li>
+          <a href={withBase('/docs/zerotsoa-cli/')} class={`${link} inline-flex items-center gap-1.5`}>
+            <span>ZeroTsoa CLI</span>
+            <BetaBadge size="xs" />
+          </a>
+        </li>
         <li><a href={withBase('/contribute/')} class={link}>{t('nav.contribute')}</a></li>
         <li><a href={`${homePath}#section-manifesto`} class={link}>{t('nav.manifesto')}</a></li>
       </ul>
