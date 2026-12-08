@@ -82,64 +82,60 @@ jobs:
           VERSION="${TAG#cli-}"
           PRERELEASE_FLAG=""
           TITLE="zerotsoa CLI ${VERSION}"
-          CHANNEL_BANNER=""
+          : > release-notes.md
 
           case "$TAG" in
             *-alpha*|*-beta*|*-rc*)
               PRERELEASE_FLAG="--prerelease"
               TITLE="zerotsoa CLI ${VERSION} (Beta)"
-              CHANNEL_BANNER="> [!NOTE]
-> **Public Beta Pre-release (\`${VERSION}\`)** — \`zerotsoa\` is in active Beta testing. Core install, dry-run diff preview, BLAKE3 backup, WAL rollback, and OS compatibility detection are ready for daily testing. Please report any bugs or platform feedback in [GitHub Issues](https://github.com/${REPO}/issues)."
+              {
+                echo "> [!NOTE]"
+                echo "> **Public Beta Pre-release (\`${VERSION}\`)** — \`zerotsoa\` is in active Beta testing. Core install, dry-run diff preview, BLAKE3 backup, WAL rollback, and OS compatibility detection are ready for daily testing. Please report any bugs or platform feedback in [GitHub Issues](https://github.com/${REPO}/issues)."
+                echo ""
+              } >> release-notes.md
               ;;
           esac
 
-          SUMS_BLOCK="$(cat release-assets/SHA256SUMS)"
-
-          cat <<EOF > release-notes.md
-          ${CHANNEL_BANNER}
-
-          ### Quick Install (Linux \`x86_64\` & \`aarch64\`)
-
-          \`\`\`sh
-          # Install latest zerotsoa CLI (SHA-256 verified, installs to ~/.local/bin)
-          curl -fsSL https://0xtsoa.dev/install.sh | sh
-
-          # Or pin this exact release tag
-          ZEROTSOA_VERSION=${TAG} curl -fsSL https://0xtsoa.dev/install.sh | sh
-          \`\`\`
-
-          ### Highlights
-
-          - **Single static pure-Rust Linux binary** (\`musl\`, zero OpenSSL or runtime dependencies)
-          - **Guided 3-step TUI (\`zerotsoa\`)** & **compact inline search (\`zerotsoa search\`)** with live OS/compositor detection
-          - **Transactional dotfiles engine** with \`--dry-run\` conflict diffs, \`--sandbox-preview\`, BLAKE3 backups, and atomic WAL \`zerotsoa rollback\`
-          - **Creator publishing & validation** (\`zerotsoa login\`, \`zerotsoa validate\`, \`zerotsoa publish\`) plus 6-distro Compatibility Bot (\`zerotsoa compat\`)
-          - **Offline resilience & custom taps** (\`zerotsoa tap\`, \`zerotsoa bundle export\`)
-
-          ### Artifacts & Integrity Verification
-
-          | Target | Archive |
-          | :--- | :--- |
-          | Linux x86\_64 (static musl) | \`zerotsoa-x86_64-unknown-linux-musl.tar.gz\` |
-          | Linux aarch64 (static musl) | \`zerotsoa-aarch64-unknown-linux-musl.tar.gz\` |
-          | Checksums | \`SHA256SUMS\` |
-
-          \`\`\`text
-          ${SUMS_BLOCK}
-          \`\`\`
-
-          Verify checksums and GitHub Actions build provenance attestation:
-
-          \`\`\`sh
-          sha256sum -c SHA256SUMS
-          gh attestation verify zerotsoa-x86_64-unknown-linux-musl.tar.gz --repo ${REPO}
-          \`\`\`
-
-          ---
-          EOF
-
-          # Remove leading indentation from heredoc cleanly
-          sed -i 's/^          //' release-notes.md
+          {
+            echo "### Quick Install (Linux \`x86_64\` & \`aarch64\`)"
+            echo ""
+            echo '```sh'
+            echo "# Install latest zerotsoa CLI (SHA-256 verified, installs to ~/.local/bin)"
+            echo "curl -fsSL https://0xtsoa.dev/install.sh | sh"
+            echo ""
+            echo "# Or pin this exact release tag"
+            echo "ZEROTSOA_VERSION=${TAG} curl -fsSL https://0xtsoa.dev/install.sh | sh"
+            echo '```'
+            echo ""
+            echo "### Highlights"
+            echo ""
+            echo "- **Single static pure-Rust Linux binary** (\`musl\`, zero OpenSSL or runtime dependencies)"
+            echo "- **Guided 3-step TUI (\`zerotsoa\`)** & **compact inline search (\`zerotsoa search\`)** with live OS/compositor detection"
+            echo "- **Transactional dotfiles engine** with \`--dry-run\` conflict diffs, \`--sandbox-preview\`, BLAKE3 backups, and atomic WAL \`zerotsoa rollback\`"
+            echo "- **Creator publishing & validation** (\`zerotsoa login\`, \`zerotsoa validate\`, \`zerotsoa publish\`) plus 6-distro Compatibility Bot (\`zerotsoa compat\`)"
+            echo "- **Offline resilience & custom taps** (\`zerotsoa tap\`, \`zerotsoa bundle export\`)"
+            echo ""
+            echo "### Artifacts & Integrity Verification"
+            echo ""
+            echo "| Target | Archive |"
+            echo "| :--- | :--- |"
+            echo '| Linux x86_64 (static musl) | `zerotsoa-x86_64-unknown-linux-musl.tar.gz` |'
+            echo '| Linux aarch64 (static musl) | `zerotsoa-aarch64-unknown-linux-musl.tar.gz` |'
+            echo '| Checksums | `SHA256SUMS` |'
+            echo ""
+            echo '```text'
+            cat release-assets/SHA256SUMS
+            echo '```'
+            echo ""
+            echo "Verify checksums and GitHub Actions build provenance attestation:"
+            echo ""
+            echo '```sh'
+            echo "sha256sum -c SHA256SUMS"
+            echo "gh attestation verify zerotsoa-x86_64-unknown-linux-musl.tar.gz --repo ${REPO}"
+            echo '```'
+            echo ""
+            echo "---"
+          } >> release-notes.md
 
           gh release create "$TAG" release-assets/*.tar.gz release-assets/SHA256SUMS \
             --title "$TITLE" \
