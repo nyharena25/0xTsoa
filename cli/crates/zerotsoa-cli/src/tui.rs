@@ -576,7 +576,14 @@ impl GuidedTuiApp {
                 Block::default()
                     .borders(Borders::ALL)
                     .border_style(theme::border())
-                    .title(Span::styled(" Detected Laptop ", theme::label())),
+                    .title(Line::from(vec![
+                        Span::styled(" Detected Laptop ", theme::label()),
+                        Span::styled(
+                            format!(" BETA v{} ", env!("CARGO_PKG_VERSION")),
+                            theme::badge_beta(),
+                        ),
+                        Span::raw(" "),
+                    ])),
             );
             f.render_widget(info, cols[1]);
         } else {
@@ -584,7 +591,14 @@ impl GuidedTuiApp {
                 Block::default()
                     .borders(Borders::BOTTOM)
                     .border_style(theme::border())
-                    .title(Span::styled(" 0xTsoa ", theme::selected_row())),
+                    .title(Line::from(vec![
+                        Span::styled(" 0xTsoa ", theme::selected_row()),
+                        Span::styled(
+                            format!(" BETA v{} ", env!("CARGO_PKG_VERSION")),
+                            theme::badge_beta(),
+                        ),
+                        Span::raw(" "),
+                    ])),
             );
             f.render_widget(info, area);
         }
@@ -1131,7 +1145,14 @@ impl GuidedTuiApp {
         self.btn_compat = cols[5];
         self.btn_quit_footer = cols[7];
 
-        f.render_widget(Paragraph::new(Span::styled(os_lbl, theme::badge_os())), cols[0]);
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(" BETA ", theme::badge_beta()),
+                Span::raw(" "),
+                Span::styled(os_lbl, theme::badge_os()),
+            ])),
+            cols[0],
+        );
 
         let nav_style = |active: bool| {
             if active {

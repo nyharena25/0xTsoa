@@ -1,26 +1,27 @@
 #!/bin/sh
-# Official 0xTsoa (zerotsoa) CLI bootstrapper
+# Official 0xTsoa (zerotsoa) CLI bootstrapper [BETA]
 # Usage:
 #   curl -fsSL https://0xtsoa.dev/install.sh | sh
-#   ZEROTSOA_VERSION=cli-v0.1.0 ZEROTSOA_INSTALL_DIR="$HOME/.local/bin" sh install.sh
+#   ZEROTSOA_VERSION=cli-v0.1.0-beta.1 ZEROTSOA_INSTALL_DIR="$HOME/.local/bin" sh install.sh
 set -eu
 
 REPO="${ZEROTSOA_REPO:-nyharena25/0xTsoa}"
 INSTALL_DIR="${ZEROTSOA_INSTALL_DIR:-$HOME/.local/bin}"
+DEFAULT_BETA_TAG="cli-v0.1.0-beta.1"
 VERSION="${ZEROTSOA_VERSION:-latest}"
 DRY_RUN=0
 
 usage() {
-  cat <<'EOF'
-0xTsoa (zerotsoa) CLI Installer
+  cat <<EOF
+0xTsoa (zerotsoa) CLI Installer [BETA]
 
 Usage:
   curl -fsSL https://0xtsoa.dev/install.sh | sh
   sh install.sh [--dir <path>] [--version <tag>] [--dry-run]
 
 Environment variables:
-  ZEROTSOA_INSTALL_DIR   Destination directory (default: $HOME/.local/bin)
-  ZEROTSOA_VERSION       Release tag such as cli-v0.1.0 (default: latest)
+  ZEROTSOA_INSTALL_DIR   Destination directory (default: \$HOME/.local/bin)
+  ZEROTSOA_VERSION       Release tag such as ${DEFAULT_BETA_TAG} (default: latest cli-v* release)
   ZEROTSOA_REPO          GitHub repository (default: nyharena25/0xTsoa)
 EOF
 }
@@ -74,23 +75,15 @@ case "$ARCH" in
     ;;
 esac
 
-ARCHIVE="zerotsoa-${TARGET}.tar.gz"
-if [ "$VERSION" = "latest" ]; then
-  BASE_URL="https://github.com/${REPO}/releases/latest/download"
-else
-  BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
-fi
-
-ARCHIVE_URL="${BASE_URL}/${ARCHIVE}"
-CHECKSUM_URL="${BASE_URL}/SHA256SUMS"
-
-if [ "$DRY_RUN" -eq 1 ]; then
-  printf '[dry-run] Target:    %s\n' "$TARGET"
-  printf '[dry-run] Archive:   %s\n' "$ARCHIVE_URL"
-  printf '[dry-run] Checksums: %s\n' "$CHECKSUM_URL"
-  printf '[dry-run] Install:   %s/zerotsoa\n' "$INSTALL_DIR"
-  exit 0
-fi
+fetch_stdout() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL "$1"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO- "$1"
+  else
+    return 1
+  fi
+}
 
 fetch() {
   if command -v curl >/dev/null 2>&1; then
@@ -103,9 +96,46 @@ fetch() {
   fi
 }
 
+# Resolve the newest cli-v* release tag (including beta pre-releases) when VERSION=latest.
+# GitHub's /releases/latest skips pre-releases and may point to web registry tags (v0.2.0).
+if [ "$VERSION" = "latest" ]; then
+  API_URL="https://api.github.com/repos/${REPO}/releases?per_page=20"
+  RESOLVED=$(fetch_stdout "$API_URL" 2>/dev/null \
+    | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"cli-v[^"]*"' \
+    | head -n 1 \
+    | sed 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/' || true)
+  if [ -n "$RESOLVED" ]; then
+    VERSION="$RESOLVED"
+  else
+    VERSION="$DEFAULT_BETA_TAG"
+  fi
+fi
+
+ARCHIVE="zerotsoa-${TARGET}.tar.gz"
+BASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+ARCHIVE_URL="${BASE_URL}/${ARCHIVE}"
+CHECKSUM_URL="${BASE_URL}/SHA256SUMS"
+
+CHANNEL_LABEL=""
+case "$VERSION" in
+  *-alpha*|*-beta*|*-rc*)
+    CHANNEL_LABEL=" [BETA]"
+    ;;
+esac
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  printf '[dry-run] Release:   %s%s\n' "$VERSION" "$CHANNEL_LABEL"
+  printf '[dry-run] Target:    %s\n' "$TARGET"
+  printf '[dry-run] Archive:   %s\n' "$ARCHIVE_URL"
+  printf '[dry-run] Checksums: %s\n' "$CHECKSUM_URL"
+  printf '[dry-run] Install:   %s/zerotsoa\n' "$INSTALL_DIR"
+  exit 0
+fi
+
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT INT TERM
 
+printf '0xTsoa (zerotsoa) CLI Installer%s — %s (%s)\n' "$CHANNEL_LABEL" "$VERSION" "$TARGET"
 printf 'Downloading %s ...\n' "$ARCHIVE_URL"
 if ! fetch "$ARCHIVE_URL" "$TMP_DIR/$ARCHIVE"; then
   printf '\nError: failed to download %s.\n' "$ARCHIVE_URL" >&2
@@ -144,10 +174,13 @@ tar -xzf "$TMP_DIR/$ARCHIVE" -C "$TMP_DIR"
 mkdir -p "$INSTALL_DIR"
 install -m 0755 "$TMP_DIR/zerotsoa" "$INSTALL_DIR/zerotsoa"
 
-printf '\nInstalled zerotsoa to %s/zerotsoa\n' "$INSTALL_DIR"
+printf '\nInstalled %s (%s) to %s/zerotsoa\n' "$("$INSTALL_DIR/zerotsoa" --version 2>/dev/null || printf 'zerotsoa %s' "$VERSION")" "$TARGET" "$INSTALL_DIR"
+if [ -n "$CHANNEL_LABEL" ]; then
+  printf 'Channel: Public Beta — report feedback at https://github.com/%s/issues\n' "$REPO"
+fi
 case ":$PATH:" in
   *":$INSTALL_DIR:"*)
-    printf 'Run zerotsoa to launch the guided terminal interface, or zerotsoa --help for all commands.\n'
+    printf 'Run `zerotsoa` to launch the guided terminal interface, or `zerotsoa --help` for all commands.\n'
     ;;
   *)
     printf '\nAdd %s to your PATH to run zerotsoa directly:\n' "$INSTALL_DIR"

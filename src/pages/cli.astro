@@ -25,18 +25,29 @@ const commands = [
 ---
 
 <Base
-  title="zerotsoa CLI & Guided TUI — 0xTsoa"
-  description="Install, search, verify OS compatibility, and safely roll back Linux desktop ricing setups with the pure-Rust zerotsoa CLI."
+  title="zerotsoa CLI (Beta) & Guided TUI — 0xTsoa"
+  description="Install, search, verify OS compatibility, and safely roll back Linux desktop ricing setups with the pure-Rust zerotsoa CLI (Public Beta v0.1.0-beta.1)."
   locale={locale}
   statusPrefix="[STATUS: "
-  statusInitial="CLI"
-  statusFinal="ZEROTSOA"
+  statusInitial="CLI_BETA"
+  statusFinal="ZEROTSOA_BETA"
 >
   <div class="max-w-5xl mx-auto px-4 lg:px-8 py-8 flex flex-col gap-8" data-pagefind-body>
     <div class="bg-white border border-zinc-200 rounded-xl p-6 sm:p-8 shadow-xs">
-      <div class="inline-flex items-center gap-2 bg-zinc-100 border border-zinc-200 px-2.5 py-1 rounded-md font-mono text-xs font-semibold uppercase mb-3 text-zinc-700">
-        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
-        <span>PURE RUST · ZERO RUNTIME DEPENDENCIES</span>
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <a
+          href={`${REPO_URL}/releases/tag/cli-v0.1.0-beta.1`}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-md font-mono text-xs font-bold uppercase tracking-wider text-amber-950 hover:bg-amber-100 transition-colors no-underline"
+        >
+          <span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>
+          <span>BETA · v0.1.0-beta.1</span>
+        </a>
+        <div class="inline-flex items-center gap-2 bg-zinc-100 border border-zinc-200 px-2.5 py-1 rounded-md font-mono text-xs font-semibold uppercase text-zinc-700">
+          <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+          <span>PURE RUST · ZERO RUNTIME DEPENDENCIES</span>
+        </div>
       </div>
       <h1 class="flex flex-wrap items-center gap-x-3 gap-y-2 font-display text-2xl sm:text-4xl uppercase font-bold text-zinc-900 tracking-tight">
         <BdBrickLogo size="md" class="inline-flex text-zinc-900 align-middle shrink-0" />
@@ -46,12 +57,32 @@ const commands = [
         Browse OS-compatible Linux setups, run compact inline searches, deploy dotfiles transactionally with BLAKE3 backups,
         and undo any change with one command — all from a single static Linux binary.
       </p>
+      <div class="mt-4 border border-amber-200 bg-amber-50/70 rounded-lg px-4 py-3 font-sans text-xs sm:text-sm text-amber-950 flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong class="font-mono uppercase text-[11px] tracking-wider mr-1.5">Public Beta:</strong>
+          zerotsoa <code class="font-mono text-xs">v0.1.0-beta.1</code> is available for testing on Linux <code class="font-mono text-xs">x86_64</code> and <code class="font-mono text-xs">aarch64</code>. Preview installs with <code class="font-mono text-xs">--dry-run</code> and report feedback on GitHub.
+        </span>
+        <a
+          href={`${REPO_URL}/releases/tag/cli-v0.1.0-beta.1`}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="font-mono text-xs font-semibold underline text-amber-950 hover:text-black shrink-0"
+        >
+          Release notes &rarr;
+        </a>
+      </div>
     </div>
 
     <section class="bg-white border border-zinc-200 rounded-xl p-6 shadow-xs flex flex-col gap-4">
-      <div class="border-b border-zinc-100 pb-3 flex items-center gap-2">
-        <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
-        <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">01 // Install zerotsoa</h2>
+      <div class="border-b border-zinc-100 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-zinc-900 inline-block"></span>
+          <h2 class="font-mono text-xs sm:text-sm font-bold uppercase text-zinc-900 tracking-wide">01 // Install zerotsoa</h2>
+        </div>
+        <span class="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-300 px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase tracking-wider text-amber-950">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>
+          BETA CHANNEL · cli-v0.1.0-beta.1
+        </span>
       </div>
       <p class="font-sans text-sm text-zinc-700 leading-relaxed">
         The installer downloads the static musl binary for your CPU (<code class="font-mono text-zinc-900">x86_64</code> or <code class="font-mono text-zinc-900">aarch64</code>),

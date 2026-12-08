@@ -491,6 +491,8 @@ impl CompactSearchApp {
         self.quit_footer_rect = footer_cols[1];
 
         let footer_left = Paragraph::new(Line::from(vec![
+            Span::styled(" BETA ", theme::badge_beta()),
+            Span::raw(" "),
             Span::styled(format!(" OS: {os_label} "), theme::badge_os()),
             Span::styled(
                 "  Enter/Click: details · Tab: filter · F3: type · F4: sort",

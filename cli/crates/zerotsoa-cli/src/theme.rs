@@ -68,6 +68,13 @@ pub fn badge_os() -> Style {
         .add_modifier(Modifier::BOLD)
 }
 
+pub fn badge_beta() -> Style {
+    Style::default()
+        .fg(Color::Rgb(15, 23, 42))
+        .bg(Color::Rgb(245, 158, 11))
+        .add_modifier(Modifier::BOLD)
+}
+
 pub fn offline_banner() -> Style {
     Style::default()
         .fg(Color::Rgb(15, 15, 15))

@@ -43,12 +43,16 @@ use zerotsoa_core::registry::{
 use zerotsoa_core::schema::{ConfigData, id_from_path, is_valid_slug, validate_config};
 use zerotsoa_core::taps::TapRegistry;
 
-const LONG_ABOUT: &str = "\
-0xTsoa (zerotsoa) — Reproducible Linux desktop ricing manager (https://0xtsoa.dev)
-
-Run `zerotsoa` with no arguments to launch the beginner-friendly guided terminal
-interface, or run any subcommand directly (instant install, compact search,
-compatibility checks, safe rollback, and creator publishing).";
+const LONG_ABOUT: &str = concat!(
+    "0xTsoa (zerotsoa) [BETA v",
+    env!("CARGO_PKG_VERSION"),
+    "] — Reproducible Linux desktop ricing manager (https://0xtsoa.dev)\n\n",
+    "Run `zerotsoa` with no arguments to launch the beginner-friendly guided terminal\n",
+    "interface, or run any subcommand directly (instant install, compact search,\n",
+    "compatibility checks, safe rollback, and creator publishing).\n\n",
+    "Release Channel: Public Beta Pre-release — please report issues or feedback at\n",
+    "https://github.com/nyharena25/0xTsoa/issues"
+);
 
 const AFTER_HELP: &str = "\
 Quick Start:
@@ -83,7 +87,7 @@ More Help:
 #[command(
     name = "zerotsoa",
     version,
-    about = "Reproducible Linux desktop configuration manager for 0xTsoa (https://0xtsoa.dev)",
+    about = "Reproducible Linux desktop configuration manager for 0xTsoa [BETA] (https://0xtsoa.dev)",
     long_about = LONG_ABOUT,
     after_help = AFTER_HELP
 )]
