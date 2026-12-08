@@ -137,7 +137,7 @@ jobs:
             echo "---"
           } >> release-notes.md
 
-          gh release create "$TAG" release-assets/*.tar.gz release-assets/SHA256SUMS \
+          gh release create "$TAG" --repo "$REPO" release-assets/*.tar.gz release-assets/SHA256SUMS \
             --title "$TITLE" \
             --notes-file release-notes.md \
             --generate-notes \
