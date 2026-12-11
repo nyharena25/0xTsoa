@@ -29,7 +29,7 @@
   ],
   "source": {
     "repo": "https://github.com/hyprwm/hyprlock",
-    "ref": "74efcdc96ee6d08480815064dab5112e0101eb1a",
+    "ref": "67fcb792c0ba89ded31d3b0685e4a5723cb7046f",
     "readme": "README.md"
   },
   "install": {
@@ -44,5 +44,5 @@
       }
     ]
   },
-  "version": "v0.9.7"
+  "version": "v0.9.8"
 }

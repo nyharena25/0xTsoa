@@ -1,36 +1,36 @@
 {
   "0pandadev/awesome-unixporn": {
-    "stars": 62,
+    "stars": 63,
     "archived": false,
     "pushedAt": "2025-07-24"
   },
   "abenz1267/walker": {
-    "stars": 3116,
+    "stars": 3119,
     "archived": false,
-    "pushedAt": "2026-12-02"
+    "pushedAt": "2026-12-10"
   },
   "adapta-project/adapta-gtk-theme": {
-    "stars": 3338,
+    "stars": 3337,
     "archived": true,
     "pushedAt": "2020-03-27"
   },
   "adi1090x/plymouth-themes": {
-    "stars": 3029,
+    "stars": 3030,
     "archived": false,
     "pushedAt": "2024-05-26"
   },
   "adi1090x/polybar-themes": {
-    "stars": 6261,
+    "stars": 6264,
     "archived": false,
     "pushedAt": "2026-08-18"
   },
   "adi1090x/rofi": {
-    "stars": 8860,
+    "stars": 8868,
     "archived": false,
     "pushedAt": "2026-05-31"
   },
   "adisoncavani/distro-grub-themes": {
-    "stars": 1174,
+    "stars": 1175,
     "archived": false,
     "pushedAt": "2026-03-28"
   },
@@ -40,42 +40,42 @@
     "pushedAt": "2026-11-03"
   },
   "alexays/waybar": {
-    "stars": 12228,
+    "stars": 12246,
     "archived": false,
-    "pushedAt": "2026-12-02"
+    "pushedAt": "2026-12-11"
   },
   "anametologin/krohnkite": {
-    "stars": 1226,
+    "stars": 1224,
     "archived": true,
     "pushedAt": "2025-12-11"
   },
   "anishathalye/dotbot": {
-    "stars": 8041,
+    "stars": 8042,
     "archived": false,
     "pushedAt": "2026-10-31"
   },
   "anyrun-org/anyrun": {
-    "stars": 1324,
+    "stars": 1329,
     "archived": false,
     "pushedAt": "2026-11-11"
   },
   "aunetx/blur-my-shell": {
-    "stars": 2453,
+    "stars": 2459,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-10"
   },
   "avtzis/awesome-linux-ricing": {
-    "stars": 1408,
+    "stars": 1407,
     "archived": false,
     "pushedAt": "2026-11-01"
   },
   "axenide/ax-shell": {
-    "stars": 1559,
+    "stars": 1558,
     "archived": true,
     "pushedAt": "2026-01-29"
   },
   "aylur/ags": {
-    "stars": 3123,
+    "stars": 3124,
     "archived": false,
     "pushedAt": "2026-11-04"
   },
@@ -85,17 +85,17 @@
     "pushedAt": "2026-10-17"
   },
   "baskerville/bspwm": {
-    "stars": 8346,
+    "stars": 8349,
     "archived": false,
     "pushedAt": "2026-06-19"
   },
   "betterlockscreen/betterlockscreen": {
-    "stars": 2652,
+    "stars": 2653,
     "archived": false,
     "pushedAt": "2025-11-21"
   },
   "bikass/kora": {
-    "stars": 977,
+    "stars": 979,
     "archived": false,
     "pushedAt": "2026-11-19"
   },
@@ -105,32 +105,32 @@
     "pushedAt": "2024-05-23"
   },
   "bvaisvil/zenith": {
-    "stars": 3079,
+    "stars": 3080,
     "archived": false,
     "pushedAt": "2026-10-01"
   },
   "caelestia-dots/shell": {
-    "stars": 13661,
+    "stars": 13712,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-11"
   },
   "cairo-dock/cairo-dock-core": {
-    "stars": 321,
+    "stars": 326,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-08"
   },
   "catppuccin/catppuccin": {
-    "stars": 19998,
+    "stars": 20017,
     "archived": false,
     "pushedAt": "2026-07-25"
   },
   "catppuccin/cursors": {
-    "stars": 774,
+    "stars": 772,
     "archived": false,
     "pushedAt": "2026-06-20"
   },
   "catppuccin/grub": {
-    "stars": 655,
+    "stars": 658,
     "archived": false,
     "pushedAt": "2025-07-11"
   },
@@ -155,17 +155,17 @@
     "pushedAt": "2026-06-18"
   },
   "cerebroapp/cerebro": {
-    "stars": 8577,
+    "stars": 8576,
     "archived": false,
-    "pushedAt": "2026-12-02"
+    "pushedAt": "2026-12-08"
   },
   "christitustech/dwm-titus": {
-    "stars": 489,
+    "stars": 492,
     "archived": false,
     "pushedAt": "2026-11-30"
   },
   "cloudef/bemenu": {
-    "stars": 1505,
+    "stars": 1508,
     "archived": false,
     "pushedAt": "2025-08-29"
   },
@@ -175,14 +175,14 @@
     "pushedAt": "2026-10-30"
   },
   "danihek/hellwal": {
-    "stars": 876,
+    "stars": 879,
     "archived": false,
     "pushedAt": "2026-10-23"
   },
   "davatorium/rofi": {
-    "stars": 16586,
+    "stars": 16590,
     "archived": false,
-    "pushedAt": "2026-12-01"
+    "pushedAt": "2026-12-08"
   },
   "deviantfero/wpgtk": {
     "stars": 2194,
@@ -190,12 +190,12 @@
     "pushedAt": "2026-08-25"
   },
   "dnkl/fnott": {
-    "stars": 194,
+    "stars": 195,
     "archived": false,
     "pushedAt": "2026-11-20"
   },
   "dnkl/fuzzel": {
-    "stars": 1005,
+    "stars": 1011,
     "archived": false,
     "pushedAt": "2026-12-04"
   },
@@ -205,32 +205,32 @@
     "pushedAt": "2025-05-05"
   },
   "domferr/tilingshell": {
-    "stars": 2145,
+    "stars": 2149,
     "archived": false,
     "pushedAt": "2026-12-07"
   },
   "dracula/gtk": {
-    "stars": 1061,
+    "stars": 1063,
     "archived": false,
     "pushedAt": "2026-08-24"
   },
   "dunst-project/dunst": {
-    "stars": 5640,
+    "stars": 5639,
     "archived": false,
-    "pushedAt": "2026-10-25"
+    "pushedAt": "2026-12-11"
   },
   "dylanaraps/pywal": {
-    "stars": 9057,
+    "stars": 9052,
     "archived": true,
     "pushedAt": "2024-01-27"
   },
   "elenapan/dotfiles-awesome": {
-    "stars": 3905,
+    "stars": 3907,
     "archived": false,
     "pushedAt": "2025-09-17"
   },
   "eliverlara/candy-icons": {
-    "stars": 1342,
+    "stars": 1345,
     "archived": false,
     "pushedAt": "2026-10-26"
   },
@@ -240,22 +240,22 @@
     "pushedAt": "2026-07-23"
   },
   "eliverlara/sweet": {
-    "stars": 1718,
+    "stars": 1719,
     "archived": false,
     "pushedAt": "2026-11-06"
   },
   "elkowar/eww": {
-    "stars": 12790,
+    "stars": 12793,
     "archived": false,
     "pushedAt": "2026-07-17"
   },
   "emersion/mako": {
-    "stars": 3331,
+    "stars": 3335,
     "archived": false,
     "pushedAt": "2026-10-29"
   },
   "end-4/dots-hyprland": {
-    "stars": 16834,
+    "stars": 16871,
     "archived": false,
     "pushedAt": "2026-12-06"
   },
@@ -275,24 +275,24 @@
     "pushedAt": "2026-10-01"
   },
   "eylles/pywal16": {
-    "stars": 836,
+    "stars": 837,
     "archived": false,
     "pushedAt": "2026-12-01"
   },
   "fabric-development/fabric": {
-    "stars": 1407,
+    "stars": 1411,
     "archived": false,
     "pushedAt": "2026-11-01"
   },
   "fairyglade/ly-login": {
-    "stars": 7704,
+    "stars": 7711,
     "archived": false,
     "pushedAt": "2026-11-30"
   },
   "fastfetch-cli/fastfetch": {
-    "stars": 25580,
+    "stars": 25619,
     "archived": false,
-    "pushedAt": "2026-12-07"
+    "pushedAt": "2026-12-08"
   },
   "fausto-korpsvart/gruvbox-gtk-theme": {
     "stars": 1006,
@@ -310,37 +310,37 @@
     "pushedAt": "2025-10-23"
   },
   "flickowoa/dotfiles": {
-    "stars": 1993,
+    "stars": 1995,
     "archived": false,
     "pushedAt": "2026-06-15"
   },
   "folke/tokyonight-nvim": {
-    "stars": 8404,
+    "stars": 8427,
     "archived": false,
     "pushedAt": "2026-11-29"
   },
   "fosslife/awesome-ricing": {
-    "stars": 4632,
+    "stars": 4636,
     "archived": false,
-    "pushedAt": "2026-09-28"
+    "pushedAt": "2026-12-11"
   },
   "ful1e5/apple-cursor": {
-    "stars": 2111,
+    "stars": 2115,
     "archived": false,
     "pushedAt": "2024-09-28"
   },
   "ful1e5/bibata-cursor": {
-    "stars": 4363,
+    "stars": 4375,
     "archived": false,
     "pushedAt": "2026-09-25"
   },
   "ful1e5/google-cursor": {
-    "stars": 456,
+    "stars": 457,
     "archived": false,
     "pushedAt": "2026-03-29"
   },
   "gh0stzk/dotfiles-bspwm": {
-    "stars": 4803,
+    "stars": 4805,
     "archived": false,
     "pushedAt": "2026-11-18"
   },
@@ -350,47 +350,47 @@
     "pushedAt": "2023-04-09"
   },
   "gogh-co/gogh": {
-    "stars": 10374,
+    "stars": 10380,
     "archived": false,
-    "pushedAt": "2026-12-05"
+    "pushedAt": "2026-12-08"
   },
   "home-sweet-gnome/dash-to-panel": {
-    "stars": 4489,
+    "stars": 4493,
     "archived": false,
     "pushedAt": "2026-10-12"
   },
   "hyde-project/hyde": {
-    "stars": 9776,
+    "stars": 9772,
     "archived": false,
-    "pushedAt": "2026-11-30"
+    "pushedAt": "2026-12-11"
   },
   "hykilpikonna/hyfetch": {
-    "stars": 2175,
+    "stars": 2177,
     "archived": false,
-    "pushedAt": "2026-11-28"
+    "pushedAt": "2026-12-10"
   },
   "hyprland-community/awesome-hyprland": {
-    "stars": 5419,
+    "stars": 5420,
     "archived": false,
     "pushedAt": "2026-10-30"
   },
   "hyprwm/hyprland-core": {
-    "stars": 40923,
+    "stars": 40956,
+    "archived": false,
+    "pushedAt": "2026-12-11"
+  },
+  "hyprwm/hyprlock": {
+    "stars": 1709,
+    "archived": false,
+    "pushedAt": "2026-12-09"
+  },
+  "hyprwm/hyprpaper": {
+    "stars": 1371,
     "archived": false,
     "pushedAt": "2026-12-07"
   },
-  "hyprwm/hyprlock": {
-    "stars": 1705,
-    "archived": false,
-    "pushedAt": "2026-12-04"
-  },
-  "hyprwm/hyprpaper": {
-    "stars": 1370,
-    "archived": false,
-    "pushedAt": "2026-12-03"
-  },
   "i3/i3-tiling": {
-    "stars": 10645,
+    "stars": 10646,
     "archived": false,
     "pushedAt": "2026-11-01"
   },
@@ -400,14 +400,14 @@
     "pushedAt": "2021-09-30"
   },
   "iniox/matugen": {
-    "stars": 2147,
+    "stars": 2153,
     "archived": false,
     "pushedAt": "2026-11-19"
   },
   "jakestanger/ironbar": {
-    "stars": 1536,
+    "stars": 1540,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-08"
   },
   "jakoolit/arch-hyprland": {
     "stars": 4602,
@@ -425,12 +425,12 @@
     "pushedAt": "2023-10-13"
   },
   "jas-singhfsu/hyprpanel": {
-    "stars": 2176,
+    "stars": 2175,
     "archived": true,
     "pushedAt": "2026-04-23"
   },
   "jeffshee/gnome-ext-hanabi": {
-    "stars": 1651,
+    "stars": 1652,
     "archived": false,
     "pushedAt": "2026-11-13"
   },
@@ -450,12 +450,12 @@
     "pushedAt": "2021-11-25"
   },
   "keyitdev/sddm-astronaut-theme": {
-    "stars": 3436,
+    "stars": 3442,
     "archived": false,
     "pushedAt": "2026-09-18"
   },
   "labwc/labwc": {
-    "stars": 2955,
+    "stars": 2965,
     "archived": false,
     "pushedAt": "2026-12-06"
   },
@@ -465,7 +465,7 @@
     "pushedAt": "2026-05-07"
   },
   "lbonn/rofi": {
-    "stars": 1321,
+    "stars": 1320,
     "archived": false,
     "pushedAt": "2026-11-13"
   },
@@ -475,22 +475,22 @@
     "pushedAt": "2024-09-02"
   },
   "lgfae/swww": {
-    "stars": 3576,
+    "stars": 3579,
     "archived": true,
     "pushedAt": "2025-10-31"
   },
   "linuxmobile/hyprland-dots": {
-    "stars": 1697,
+    "stars": 1696,
     "archived": true,
     "pushedAt": "2023-10-18"
   },
   "luisbocanegra/plasma-panel-colorizer": {
-    "stars": 1306,
+    "stars": 1309,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-11"
   },
   "luong-komorebi/awesome-linux-software": {
-    "stars": 25688,
+    "stars": 25691,
     "archived": true,
     "pushedAt": "2026-05-03"
   },
@@ -500,9 +500,9 @@
     "pushedAt": "2023-04-26"
   },
   "matinlotfali/kde-rounded-corners": {
-    "stars": 1305,
+    "stars": 1312,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-08"
   },
   "meskarune/i3lock-fancy": {
     "stars": 1560,
@@ -510,17 +510,17 @@
     "pushedAt": "2024-06-08"
   },
   "misterio77/foundry": {
-    "stars": 1355,
+    "stars": 1357,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-10"
   },
   "mitchellh/nixos-config": {
-    "stars": 3142,
+    "stars": 3143,
     "archived": false,
     "pushedAt": "2026-11-30"
   },
   "mjakeman/extension-manager": {
-    "stars": 1414,
+    "stars": 1418,
     "archived": false,
     "pushedAt": "2026-12-05"
   },
@@ -530,12 +530,12 @@
     "pushedAt": "2026-12-02"
   },
   "morhetz/gruvbox": {
-    "stars": 15856,
+    "stars": 15866,
     "archived": false,
     "pushedAt": "2026-09-18"
   },
   "mylinuxforwork/dotfiles": {
-    "stars": 5142,
+    "stars": 5146,
     "archived": false,
     "pushedAt": "2026-12-01"
   },
@@ -545,7 +545,7 @@
     "pushedAt": "2023-10-05"
   },
   "namishh/crystal": {
-    "stars": 891,
+    "stars": 894,
     "archived": false,
     "pushedAt": "2026-01-13"
   },
@@ -560,12 +560,12 @@
     "pushedAt": "2024-07-25"
   },
   "nix-community/stylix": {
-    "stars": 2486,
+    "stars": 2491,
     "archived": false,
-    "pushedAt": "2026-12-03"
+    "pushedAt": "2026-12-09"
   },
   "nordtheme/nord": {
-    "stars": 6927,
+    "stars": 6929,
     "archived": false,
     "pushedAt": "2023-10-18"
   },
@@ -580,36 +580,36 @@
     "pushedAt": "2026-08-19"
   },
   "nwg-piotr/nwg-hello": {
-    "stars": 106,
+    "stars": 107,
     "archived": false,
     "pushedAt": "2026-11-10"
   },
   "nwg-piotr/nwg-look": {
-    "stars": 1037,
+    "stars": 1038,
     "archived": false,
     "pushedAt": "2026-10-14"
   },
   "nwg-piotr/nwg-panel": {
-    "stars": 783,
+    "stars": 784,
     "archived": false,
-    "pushedAt": "2026-12-04"
+    "pushedAt": "2026-12-07"
   },
   "o9000/tint2": {
     "stars": 295,
     "pushedAt": "2023-05-31"
   },
   "owl4ce/dotfiles": {
-    "stars": 2168,
+    "stars": 2169,
     "archived": true,
     "pushedAt": "2022-09-29"
   },
   "paperwm/paperwm": {
-    "stars": 4403,
+    "stars": 4411,
     "archived": false,
     "pushedAt": "2026-11-15"
   },
   "papirusdevelopmentteam/papirus-icon-theme": {
-    "stars": 8256,
+    "stars": 8264,
     "archived": false,
     "pushedAt": "2026-11-22"
   },
@@ -629,27 +629,27 @@
     "pushedAt": "2025-09-24"
   },
   "prasanthrangan/hyprdots": {
-    "stars": 8455,
+    "stars": 8456,
     "archived": false,
     "pushedAt": "2025-03-23"
   },
   "qtile/qtile": {
-    "stars": 5319,
+    "stars": 5320,
     "archived": false,
-    "pushedAt": "2026-12-07"
+    "pushedAt": "2026-12-11"
   },
   "quickshell-mirror/quickshell": {
-    "stars": 3284,
+    "stars": 3289,
     "archived": false,
     "pushedAt": "2026-10-22"
   },
   "raymo111/i3lock-color": {
-    "stars": 1209,
+    "stars": 1208,
     "archived": false,
     "pushedAt": "2025-12-12"
   },
   "rebelot/kanagawa-nvim": {
-    "stars": 6467,
+    "stars": 6469,
     "archived": false,
     "pushedAt": "2026-05-10"
   },
@@ -659,12 +659,12 @@
     "pushedAt": "2026-11-07"
   },
   "ricotz/plank": {
-    "stars": 529,
+    "stars": 528,
     "archived": false,
     "pushedAt": "2024-07-16"
   },
   "rose-pine/rose-pine-theme": {
-    "stars": 1640,
+    "stars": 1643,
     "archived": false,
     "pushedAt": "2026-07-05"
   },
@@ -674,17 +674,17 @@
     "pushedAt": "2024-08-02"
   },
   "sainnhe/everforest": {
-    "stars": 4297,
+    "stars": 4302,
     "archived": false,
     "pushedAt": "2026-06-08"
   },
   "schneegans/burn-my-windows": {
-    "stars": 3121,
+    "stars": 3125,
     "archived": false,
     "pushedAt": "2026-11-22"
   },
   "schneegans/fly-pie": {
-    "stars": 1320,
+    "stars": 1322,
     "archived": false,
     "pushedAt": "2026-09-29"
   },
@@ -694,7 +694,7 @@
     "pushedAt": "2024-12-17"
   },
   "siduck/chadwm": {
-    "stars": 3033,
+    "stars": 3034,
     "archived": false,
     "pushedAt": "2025-12-30"
   },
@@ -704,24 +704,24 @@
     "pushedAt": "2026-12-02"
   },
   "supercuber/dotter": {
-    "stars": 2036,
+    "stars": 2041,
     "archived": false,
     "pushedAt": "2026-10-26"
   },
   "swaywm/sway-core": {
-    "stars": 17596,
+    "stars": 17612,
     "archived": false,
-    "pushedAt": "2026-12-03"
+    "pushedAt": "2026-12-09"
   },
   "swaywm/swaylock": {
-    "stars": 1248,
+    "stars": 1250,
     "archived": false,
     "pushedAt": "2026-10-29"
   },
   "syleleuth/gruvbox-plus-icon-pack": {
-    "stars": 840,
+    "stars": 843,
     "archived": false,
-    "pushedAt": "2026-12-04"
+    "pushedAt": "2026-12-11"
   },
   "syndrizzle/hotfiles": {
     "stars": 1578,
@@ -729,7 +729,7 @@
     "pushedAt": "2023-04-21"
   },
   "themix-project/themix-gui": {
-    "stars": 2332,
+    "stars": 2333,
     "archived": false,
     "pushedAt": "2026-10-25"
   },
@@ -739,62 +739,62 @@
     "pushedAt": "2026-10-19"
   },
   "toqozz/wired-notify": {
-    "stars": 709,
+    "stars": 708,
     "archived": false,
     "pushedAt": "2026-12-01"
   },
   "tuigreet/tuigreet": {
-    "stars": 1893,
+    "stars": 1899,
     "archived": false,
-    "pushedAt": "2026-12-07"
+    "pushedAt": "2026-12-09"
   },
   "twpayne/chezmoi": {
-    "stars": 22482,
+    "stars": 22531,
     "archived": false,
-    "pushedAt": "2026-12-06"
+    "pushedAt": "2026-12-10"
   },
   "ulauncher/ulauncher": {
-    "stars": 4543,
+    "stars": 4544,
     "archived": false,
     "pushedAt": "2026-11-05"
   },
   "vinceliuice/colloid-gtk-theme": {
-    "stars": 1532,
+    "stars": 1533,
     "archived": false,
     "pushedAt": "2026-08-22"
   },
   "vinceliuice/colloid-icon-theme": {
-    "stars": 1231,
+    "stars": 1234,
     "archived": false,
     "pushedAt": "2026-08-29"
   },
   "vinceliuice/fluent-icon-theme": {
-    "stars": 901,
+    "stars": 903,
     "archived": false,
     "pushedAt": "2026-08-30"
   },
   "vinceliuice/graphite-gtk-theme": {
-    "stars": 1558,
+    "stars": 1559,
     "archived": false,
     "pushedAt": "2026-08-24"
   },
   "vinceliuice/grub2-themes": {
-    "stars": 4699,
+    "stars": 4703,
     "archived": false,
     "pushedAt": "2026-09-01"
   },
   "vinceliuice/orchis-theme": {
-    "stars": 4191,
+    "stars": 4193,
     "archived": false,
     "pushedAt": "2026-09-14"
   },
   "vinceliuice/qogir-icon-theme": {
-    "stars": 951,
+    "stars": 952,
     "archived": false,
     "pushedAt": "2025-11-04"
   },
   "vinceliuice/tela-icon-theme": {
-    "stars": 1906,
+    "stars": 1911,
     "archived": false,
     "pushedAt": "2026-08-10"
   },
@@ -804,34 +804,34 @@
     "pushedAt": "2022-08-13"
   },
   "vinceliuice/whitesur-gtk-theme": {
-    "stars": 9492,
+    "stars": 9504,
     "archived": false,
     "pushedAt": "2026-09-11"
   },
   "vinceliuice/whitesur-icon-theme": {
-    "stars": 2145,
+    "stars": 2148,
     "archived": false,
     "pushedAt": "2026-09-10"
   },
   "wayfirewm/wayfire": {
-    "stars": 3093,
+    "stars": 3098,
     "archived": false,
     "pushedAt": "2026-11-15"
   },
   "webpro/awesome-dotfiles": {
-    "stars": 10962,
+    "stars": 10971,
     "archived": false,
     "pushedAt": "2026-10-11"
   },
   "yadm-dev/yadm": {
-    "stars": 6487,
+    "stars": 6496,
     "archived": false,
     "pushedAt": "2026-04-13"
   },
   "yalter/niri-desktop": {
-    "stars": 29439,
+    "stars": 29521,
     "archived": false,
-    "pushedAt": "2026-12-05"
+    "pushedAt": "2026-12-11"
   },
   "yeyushengfan258/win11-icon-theme": {
     "stars": 394,
@@ -844,19 +844,19 @@
     "pushedAt": "2024-11-05"
   },
   "zemmsoares/awesome-rices": {
-    "stars": 1399,
+    "stars": 1403,
     "archived": false,
-    "pushedAt": "2026-09-22"
+    "pushedAt": "2026-12-11"
   },
   "zeroxoneafour/polonium": {
-    "stars": 1201,
+    "stars": 1200,
     "archived": false,
     "pushedAt": "2026-11-03"
   },
   "zquestz/plank-reloaded": {
     "stars": 477,
     "archived": false,
-    "pushedAt": "2026-12-05"
+    "pushedAt": "2026-12-08"
   },
   "zren/plasma-hud": {
     "stars": 245,
