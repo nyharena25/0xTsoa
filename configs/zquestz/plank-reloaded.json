@@ -36,7 +36,7 @@
   ],
   "source": {
     "repo": "https://github.com/zquestz/plank-reloaded",
-    "ref": "619ff1c5e3b2efff3e72403b129078302ed71df0",
+    "ref": "051f98b465c306ebe98abfcf99af453b2d8398c6",
     "readme": "README.md"
   },
   "install": {
@@ -51,5 +51,5 @@
       }
     ]
   },
-  "version": "0.11.178"
+  "version": "0.11.179"
 }
