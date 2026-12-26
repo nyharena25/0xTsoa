@@ -30,7 +30,7 @@
   ],
   "source": {
     "repo": "https://github.com/Aylur/dotfiles",
-    "ref": "b3a43b1229d747ec089b62b06303eb09cb01d389",
+    "ref": "5ee45cbf275d068a2aa73502d4bc7c2f287318a3",
     "readme": "README.md"
   },
   "install": {

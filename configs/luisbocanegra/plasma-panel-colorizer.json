@@ -36,7 +36,7 @@
   ],
   "source": {
     "repo": "https://github.com/luisbocanegra/plasma-panel-colorizer",
-    "ref": "b16e9784a93282e9a6bf6377c677710a2ac2e49d",
+    "ref": "5219ce67e1d40aca7089c6a00486b1c474461150",
     "readme": "README.md"
   },
   "install": {
@@ -58,5 +58,5 @@
       }
     ]
   },
-  "version": "v8.2.0"
+  "version": "v8.3.0"
 }

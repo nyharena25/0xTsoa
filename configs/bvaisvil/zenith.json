@@ -33,7 +33,7 @@
   ],
   "source": {
     "repo": "https://github.com/bvaisvil/zenith",
-    "ref": "00247ba496fc1e9eb6d4c3e7d12ff56c23b0190a",
+    "ref": "78663e61a495001d88c3744aaa9f8faf545b41cb",
     "readme": "README.md"
   },
   "install": {
@@ -48,5 +48,5 @@
       }
     ]
   },
-  "version": "0.15.1"
+  "version": "0.15.2"
 }

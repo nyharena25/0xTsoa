@@ -28,7 +28,7 @@
   ],
   "source": {
     "repo": "https://github.com/fairyglade/ly",
-    "ref": "bccddcda3290c6286b5cb6e5eea9910d65c5f178",
+    "ref": "0bcd130b002db6039c489d1a804ead908fa5d945",
     "readme": "readme.md"
   },
   "install": {
@@ -50,5 +50,5 @@
       }
     ]
   },
-  "version": "v1.5.0"
+  "version": "v1.5.1"
 }

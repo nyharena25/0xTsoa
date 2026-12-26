@@ -32,7 +32,7 @@
   ],
   "source": {
     "repo": "https://codeberg.org/dnkl/fnott",
-    "ref": "700a5836cc1a626c9868a008bb9491d11b943bf5",
+    "ref": "b289c81c296d80a82c8a00ec1a2a4308b60af2a4",
     "readme": "README.md"
   },
   "install": {
@@ -47,5 +47,5 @@
       }
     ]
   },
-  "version": "1.8.0"
+  "version": "1.9.0"
 }

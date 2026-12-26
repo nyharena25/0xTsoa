@@ -28,7 +28,7 @@
   ],
   "source": {
     "repo": "https://github.com/qtile/qtile",
-    "ref": "83c697a5621306c3586efca31867efcfa0482e2d",
+    "ref": "9f984875e71d2064b851fb52b70936be75bcb82f",
     "readme": "README.md"
   },
   "install": {
@@ -43,5 +43,5 @@
       }
     ]
   },
-  "version": "v0.37.1"
+  "version": "v0.38.0"
 }
