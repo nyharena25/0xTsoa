@@ -28,7 +28,7 @@
   ],
   "source": {
     "repo": "https://github.com/Fabric-Development/fabric",
-    "ref": "e8162e4eae8aefa7e8fe0295bf986ef094073030",
+    "ref": "45bdff8eaea6beb49ce0fdab3ebb2c30ac05be2f",
     "readme": "README.md"
   },
   "install": {

@@ -28,7 +28,7 @@
   ],
   "source": {
     "repo": "https://github.com/anyrun-org/anyrun",
-    "ref": "089316560b1f115013fe3947fc14878947cfbc21",
+    "ref": "a319ebc5a32147454ef2b9b6fc2ef06ff8a9f40f",
     "readme": "README.md"
   },
   "install": {
@@ -43,5 +43,5 @@
       }
     ]
   },
-  "version": "v26.10.0"
+  "version": "v26.12.0"
 }

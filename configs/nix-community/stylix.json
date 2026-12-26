@@ -33,7 +33,7 @@
   ],
   "source": {
     "repo": "https://github.com/nix-community/stylix",
-    "ref": "2cb86ec704362b44bac4e3659af05f0b7c875217",
+    "ref": "a8619dc492ca595b21330e3b0b0ff2bc6fe1a5a8",
     "readme": "README.md"
   },
   "install": {
